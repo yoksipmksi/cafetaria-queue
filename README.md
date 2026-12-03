@@ -45,6 +45,10 @@ cafetaria-queue/
 │   ├── layanan.h/.cc  # menggabungkan Antrean + Database, aman antar-thread (mutex)
 │   ├── server.h/.cc   # rute HTTP/API
 │   └── util.h/.cc     # lokasi folder, alamat IP, fungsi bantu
+├── installer/
+│   ├── cafetaria.iss          # skrip Inno Setup
+│   ├── build-installer.bat    # build Release + buat installer sekaligus
+│   └── redist/                # (opsional) taruh vc_redist.x64.exe di sini
 └── ui/
     ├── kasir.html     # halaman kasir (dibuka di jendela webview)
     ├── pesan.html     # halaman pesan (pelanggan dan kasir)
@@ -112,6 +116,49 @@ cmake -S . -B build -DENABLE_WEBVIEW=OFF
 Tips mengembangkan UI: jalankan `cafetaria --no-window --ui-dir ./ui`, buka
 `http://127.0.0.1:8080/kasir.html` di browser, lalu tekan F5 setiap selesai mengedit
 file di `ui/` (tanpa build ulang).
+
+## Membuat installer (Windows)
+
+Hasilnya satu file `dist\CafetariaQueue-Setup.exe` yang berisi program dan folder `ui/`.
+Penerima cukup klik dua kali: program terpasang per-pengguna di
+`%LOCALAPPDATA%\Programs\CafetariaQueue` (tanpa hak admin), shortcut Start Menu dibuat,
+dan program muncul di *Settings > Apps* sehingga bisa di-uninstall.
+
+1. Pasang **Inno Setup** (gratis untuk penggunaan non-komersial) dari jrsoftware.org.
+   Skrip ini cocok untuk Inno Setup 6.3 ke atas dan Inno Setup 7.
+2. Konfigurasi dan bangun versi **Release** (bukan Debug):
+   ```
+   cmake -S . -B build -G "Visual Studio 18 2026"
+   cmake --build build --config Release
+   ```
+3. (Opsional, disarankan) Unduh `vc_redist.x64.exe` dari https://aka.ms/vc14/vc_redist.x64.exe
+   dan taruh di `installer\redist\`. Installer akan ikut membawanya supaya program jalan
+   di komputer yang belum punya Visual C++ Runtime. Tanpa file ini, installer tetap jadi.
+4. Jalankan `installer\build-installer.bat`, atau buka `installer\cafetaria.iss` di Inno Setup
+   lalu tekan Compile (Ctrl+F9).
+
+Hasilnya ada di `dist\CafetariaQueue-Setup.exe`.
+
+Pengaturan yang bisa diubah dari command line:
+
+| Perubahan | Perintah |
+|---|---|
+| Nomor versi | `ISCC /DAppVersion=1.0.1 installer\cafetaria.iss` |
+| Lokasi exe selain `build\Release` (misalnya NMake/Ninja) | `ISCC /DBuildDir=..\build installer\cafetaria.iss` |
+
+Perilaku installer:
+
+- **Upgrade**: `AppId` di skrip dibuat tetap, jadi menjalankan installer versi baru
+  menimpa versi lama. Jangan ganti `AppId` setelah dibagikan.
+- **Data aman**: database ada di `%APPDATA%\CafetariaQueue`, di luar folder program.
+  Saat uninstall, installer bertanya apakah data ikut dihapus (default: tidak).
+- **WebView2**: installer mengecek WebView2 Runtime dan memberi peringatan jika belum ada.
+- **Instalasi senyap** (tanpa pertanyaan): `CafetariaQueue-Setup.exe /SILENT`.
+  Ini berguna nanti untuk fitur auto-update.
+- Wizard berbahasa Inggris. Terjemahan Indonesia tidak bawaan Inno Setup;
+  cara mengaktifkannya ada di komentar `[Languages]` pada skrip.
+- Windows SmartScreen akan memperingatkan karena installer belum ditandatangani
+  (code signing berbayar). Untuk tugas, klik *More info* lalu *Run anyway*.
 
 ## Cara pakai
 

@@ -32,12 +32,16 @@
       porsi += n;
       const out = document.getElementById('qty-' + m.id);
       out.value = n;
+      out.closest('li').classList.toggle('on', n > 0);
       document.getElementById('kurang-' + m.id).disabled = n === 0;
       document.getElementById('tambah-' + m.id).disabled = n >= 20;
     }
     $('total').textContent = rupiah(total);
-    $('ringkas').textContent = porsi ? porsi + ' porsi dipilih' : 'Belum ada menu dipilih';
-    $('kirim').disabled = porsi === 0 || $('nama').value.trim() === '';
+    $('ringkas').textContent = porsi ? porsi + ' porsi dipilih' : 'Pilih menu dulu';
+    const butuhNama = $('nama').value.trim() === '';
+    if (!porsi) $('ringkas').textContent = 'Pilih menu dulu';
+    else if (butuhNama) $('ringkas').textContent = porsi + ' porsi · isi nama Anda';
+    $('kirim').disabled = porsi === 0 || butuhNama;
   }
 
   function ubah(id, selisih) {
@@ -52,6 +56,7 @@
         h('div', {},
           h('div', { class: 'menu-nama' }, m.nama),
           h('div', { class: 'menu-harga' }, rupiah(m.harga))),
+        h('button', { type: 'button', class: 'add', onclick: () => ubah(m.id, 1) }, 'Tambah'),
         h('div', { class: 'stepper' },
           h('button', { type: 'button', id: 'kurang-' + m.id, 'aria-label': 'Kurangi ' + m.nama,
                         onclick: () => ubah(m.id, -1) }, '−'),
@@ -81,7 +86,11 @@
     }
   }
 
-  $('nama').addEventListener('input', perbarui);
+  try { $('nama').value = localStorage.getItem('cafetaria.nama') || ''; } catch (_) {}
+  $('nama').addEventListener('input', () => {
+    try { localStorage.setItem('cafetaria.nama', $('nama').value.trim()); } catch (_) {}
+    perbarui();
+  });
   $('kirim').addEventListener('click', kirim);
 
   api('/api/menu')

@@ -17,7 +17,7 @@
 
   function keterangan(p) {
     if (p.status === 'diproses') return 'Pesanan Anda sedang disiapkan.';
-    if (p.status === 'selesai') return 'Pesanan sudah selesai. Silakan ambil di konter.';
+    if (p.status === 'selesai') return 'Pesanan siap! Silakan ambil di konter.';
     if (p.didepan === 0) return 'Giliran Anda berikutnya.';
     return 'Ada ' + p.didepan + ' pesanan di depan Anda.';
   }
@@ -38,6 +38,9 @@
       $('badge').hidden = false;
       $('badge').className = 'badge ' + p.status;
       $('badge').textContent = LABEL[p.status];
+      document.body.className = 's-' + p.status;
+      const urut = ['menunggu', 'diproses', 'selesai'], k = urut.indexOf(p.status);
+      document.querySelectorAll('#track li').forEach((li, i) => { li.className = i < k ? 'done' : i === k ? 'now' : ''; });
       $('keterangan').textContent = keterangan(p);
       document.title = '#' + nomor + ' ' + LABEL[p.status];
       if (!rincianTergambar) gambarRincian(p);
