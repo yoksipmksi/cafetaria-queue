@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kasir kafetaria</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="kasir-page">
+  <header class="topbar">
+    <h1>Kasir kafetaria</h1>
+    <div class="top-actions">
+      <a class="btn" href="pesan.html?kasir=1">Tambah pesanan</a>
+      <button class="btn" id="btn-alamat" type="button">Alamat untuk pelanggan</button>
+    </div>
+  </header>
+  <p class="banner" id="offline" role="status" hidden>Koneksi ke aplikasi terputus. Mencoba lagi…</p>
+
+  <main class="board">
+    <section class="col" aria-labelledby="h-menunggu">
+      <div class="col-head">
+        <h2 id="h-menunggu">Menunggu <span class="count" id="n-menunggu">0</span></h2>
+        <button class="btn primary" id="btn-proses" type="button" disabled>Proses berikutnya</button>
+      </div>
+      <ol class="rows" id="list-menunggu"></ol>
+    </section>
+
+    <section class="col" aria-labelledby="h-diproses">
+      <div class="col-head">
+        <h2 id="h-diproses">Sedang diproses <span class="count" id="n-diproses">0</span></h2>
+      </div>
+      <ol class="rows" id="list-diproses"></ol>
+    </section>
+
+    <section class="col" aria-labelledby="h-riwayat">
+      <div class="col-head">
+        <h2 id="h-riwayat">Selesai terakhir</h2>
+      </div>
+      <ol class="rows" id="list-riwayat"></ol>
+    </section>
+  </main>
+
+  <dialog id="dlg-alamat">
+    <h2>Alamat untuk pelanggan</h2>
+    <p>Pelanggan memindai kode ini dari HP yang tersambung ke Wi-Fi yang sama dengan komputer ini.</p>
+    <div id="alamat-isi"></div>
+    <form method="dialog"><button class="btn">Tutup</button></form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/kasir.js"></script>
+</body>
+</html>

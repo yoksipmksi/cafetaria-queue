@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pesan makanan</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="judul">Pesan makanan</h1>
+    <a class="kembali" id="kembali" href="kasir.html" hidden>Kembali ke kasir</a>
+  </header>
+
+  <main class="narrow">
+    <p class="last-order" id="pesanan-lalu" hidden>
+      Pesanan sebelumnya: <a id="link-lalu" href="#"></a>
+    </p>
+
+    <label class="field">Nama Anda
+      <input id="nama" maxlength="40" autocomplete="name" placeholder="Contoh: Rina">
+    </label>
+
+    <h2>Pilih menu</h2>
+    <ul class="menu-list" id="menu"></ul>
+    <p class="galat" id="galat" role="alert" hidden></p>
+  </main>
+
+  <div class="cart-bar">
+    <div class="cart-inner">
+      <div class="cart-info">
+        <small id="ringkas">Belum ada menu dipilih</small>
+        <strong id="total">Rp0</strong>
+      </div>
+      <button class="btn primary" id="kirim" disabled>Kirim pesanan</button>
+    </div>
+  </div>
+
+  <script src="js/common.js"></script>
+  <script src="js/pesan.js"></script>
+</body>
+</html>
