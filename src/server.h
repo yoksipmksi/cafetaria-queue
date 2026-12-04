@@ -5,12 +5,13 @@
 #include <memory>
 
 #include "layanan.h"
+#include "updater.h"
 
 namespace cq {
 
 class Server {
  public:
-  Server(Layanan& layanan, std::filesystem::path folderUi, int port);
+  Server(Layanan& layanan, Updater& updater, std::filesystem::path folderUi, int port);
   ~Server();
 
   // Buka port lalu jalankan di thread terpisah. false jika port gagal dibuka.

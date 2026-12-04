@@ -3,13 +3,17 @@
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <functional>
 #include <iostream>
+#include <mutex>
 #include <string>
 #include <thread>
 
+#include "config.h"
 #include "database.h"
 #include "layanan.h"
 #include "server.h"
+#include "updater.h"
 #include "util.h"
 
 #ifdef CQ_USE_WEBVIEW
@@ -19,14 +23,27 @@
 namespace {
 
 std::atomic<bool> gBerhenti{false};
+std::mutex gTutupMtx;
+std::function<void()> gTutupJendela;   // diisi saat jendela webview dibuat
+
 void tanganiSinyal(int) { gBerhenti = true; }
+
+// Dipanggil dari thread lain (mis. updater) untuk menutup aplikasi dengan rapi.
+void mintaKeluar() {
+  gBerhenti = true;
+  std::lock_guard<std::mutex> kunci(gTutupMtx);
+  if (gTutupJendela) gTutupJendela();
+}
 
 struct Opsi {
   int port = 8080;
   cq::fs::path folderData;
   cq::fs::path folderUi;
+  std::string urlUpdate = CQ_UPDATE_URL;
   bool tanpaJendela = false;
+  bool tanpaUpdate = false;
   bool debug = false;
+  bool tampilkanVersi = false;
 };
 
 void tampilkanBantuan() {
@@ -35,8 +52,11 @@ void tampilkanBantuan() {
     "  --port N         port server (default 8080)\n"
     "  --data-dir PATH  folder database (default: folder data pengguna)\n"
     "  --ui-dir PATH    folder ui/ (default: dicari otomatis)\n"
+    "  --update-url URL alamat version.json untuk pembaruan (menimpa bawaan)\n"
+    "  --no-update      nonaktifkan pemeriksaan pembaruan\n"
     "  --no-window      jalankan server saja, buka lewat browser\n"
     "  --debug          aktifkan DevTools di jendela (klik kanan > Inspect)\n"
+    "  --version        tampilkan versi lalu keluar\n"
     "  --help           tampilkan bantuan ini\n";
 }
 
@@ -53,9 +73,12 @@ bool bacaOpsi(int argc, char** argv, Opsi& o) {
       try { o.port = std::stoi(v); } catch (...) { return false; }
       if (o.port < 1 || o.port > 65535) return false;
     } else if (a == "--data-dir" && nilai(v)) { o.folderData = cq::fs::u8path(v); }
-    else if (a == "--ui-dir" && nilai(v))   { o.folderUi = cq::fs::u8path(v); }
+    else if (a == "--ui-dir" && nilai(v))     { o.folderUi = cq::fs::u8path(v); }
+    else if (a == "--update-url" && nilai(v)) { o.urlUpdate = v; }
+    else if (a == "--no-update") { o.tanpaUpdate = true; }
     else if (a == "--no-window") { o.tanpaJendela = true; }
     else if (a == "--debug")     { o.debug = true; }
+    else if (a == "--version")   { o.tampilkanVersi = true; }
     else { return false; }
   }
   return true;
@@ -66,6 +89,7 @@ bool bacaOpsi(int argc, char** argv, Opsi& o) {
 int main(int argc, char** argv) {
   Opsi opsi;
   if (!bacaOpsi(argc, argv, opsi)) { tampilkanBantuan(); return 1; }
+  if (opsi.tampilkanVersi) { std::cout << CQ_VERSION << "\n"; return 0; }
 
   try {
     // 1. Folder UI
@@ -80,19 +104,30 @@ int main(int argc, char** argv) {
     cq::fs::create_directories(dataDir);
     cq::Database db(dataDir / "antrean.db");
 
-    // 3. Logika + server
+    // 3. Logika, pembaruan, server (urutan penting: server dihancurkan lebih dulu)
     cq::Layanan layanan(db);
-    cq::Server server(layanan, ui, opsi.port);
+
+    cq::KonfigUpdate konfigUpdate;
+    konfigUpdate.urlVersi = opsi.tanpaUpdate ? "" : opsi.urlUpdate;
+    konfigUpdate.versiSekarang = CQ_VERSION;
+    konfigUpdate.folderUnduh = cq::fs::temp_directory_path() / "CafetariaQueue-update";
+    konfigUpdate.keluarAplikasi = mintaKeluar;
+    cq::Updater updater(konfigUpdate);
+
+    cq::Server server(layanan, updater, ui, opsi.port);
     if (!server.mulai()) {
       std::cerr << "Gagal membuka port " << opsi.port
                 << ". Mungkin sudah dipakai; coba --port 8081.\n";
       return 1;
     }
+    updater.mulai(5);   // periksa pembaruan di latar belakang (diam jika offline)
 
     const std::string urlKasir = "http://127.0.0.1:" + std::to_string(opsi.port) + "/kasir.html";
-    std::cout << "Data   : " << cq::fs::absolute(dataDir).string() << "\n"
+    std::cout << "Versi  : " << CQ_VERSION << "\n"
+              << "Data   : " << cq::fs::absolute(dataDir).string() << "\n"
               << "UI     : " << ui.string() << "\n"
               << "Kasir  : " << urlKasir << "\n"
+              << "Update : " << (konfigUpdate.urlVersi.empty() ? "nonaktif" : konfigUpdate.urlVersi) << "\n"
               << "Pelanggan (satu jaringan Wi-Fi):\n";
     for (const auto& ip : cq::alamatLokal())
       std::cout << "  http://" << ip << ":" << opsi.port << "/pesan.html\n";
@@ -107,8 +142,16 @@ int main(int argc, char** argv) {
         w.set_title("Kasir Kafetaria Kampus");
         w.set_size(1200, 780, WEBVIEW_HINT_NONE);
         w.navigate(urlKasir);
+        {
+          std::lock_guard<std::mutex> kunci(gTutupMtx);
+          gTutupJendela = [&w] { try { w.terminate(); } catch (...) {} };
+        }
         jendelaJalan = true;
         w.run();                       // berhenti saat jendela ditutup
+        {
+          std::lock_guard<std::mutex> kunci(gTutupMtx);
+          gTutupJendela = nullptr;
+        }
       } catch (const std::exception& e) {
         std::cerr << "Jendela webview gagal dibuka: " << e.what() << "\n";
       }

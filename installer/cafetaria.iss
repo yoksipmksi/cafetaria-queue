@@ -73,6 +73,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "
 ; shellexec agar Windows bisa meminta izin admin (UAC) khusus untuk langkah ini
 Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Memasang Visual C++ Runtime..."; Flags: shellexec waituntilterminated
 #endif
+; Setelah pembaruan otomatis (installer dijalankan aplikasi dengan /UPDATE=1),
+; buka lagi aplikasinya. Entri postinstall di bawah dilewati pada mode senyap.
+Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Flags: nowait; Check: SedangUpdate
 Filename: "{app}\{#AppExeName}"; Description: "Jalankan {#AppName}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 Filename: "https://developer.microsoft.com/microsoft-edge/webview2/"; Description: "Buka halaman unduh WebView2 Runtime"; Flags: postinstall shellexec skipifsilent; Check: not WebView2Installed
 
@@ -94,6 +97,12 @@ begin
     VersiTerdaftar(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\' + WebView2Guid) or
     VersiTerdaftar(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2Guid) or
     VersiTerdaftar(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\' + WebView2Guid);
+end;
+
+// True jika installer dijalankan oleh fitur pembaruan otomatis (parameter /UPDATE=1).
+function SedangUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
 end;
 
 function InitializeSetup(): Boolean;

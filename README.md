@@ -17,6 +17,8 @@ Pelanggan bisa memesan lewat HP selama satu jaringan Wi-Fi dengan komputer kasir
 - Kasir juga bisa menambah pesanan langsung (pelanggan yang datang ke konter).
 - Data tersimpan di SQLite, jadi **antrean tidak hilang** saat aplikasi ditutup.
 - Kode QR alamat pelanggan (dibuat offline) di halaman kasir.
+- **Pembaruan otomatis**: aplikasi memeriksa versi baru di latar belakang (diam jika offline),
+  lalu kasir tinggal menekan *Perbarui sekarang*.
 
 ## Cara kerja
 
@@ -44,10 +46,13 @@ cafetaria-queue/
 │   ├── database.h/.cc # SQLite: tabel, migrasi, simpan/baca pesanan
 │   ├── layanan.h/.cc  # menggabungkan Antrean + Database, aman antar-thread (mutex)
 │   ├── server.h/.cc   # rute HTTP/API
+│   ├── updater.h/.cc  # pembaruan otomatis (version.json, unduh, pasang)
+│   ├── sha256.h/.cc   # SHA-256 untuk memeriksa keutuhan installer
+│   ├── config.h.in    # versi + alamat update, diisi CMake
 │   └── util.h/.cc     # lokasi folder, alamat IP, fungsi bantu
 ├── installer/
 │   ├── cafetaria.iss          # skrip Inno Setup
-│   ├── build-installer.bat    # build Release + buat installer sekaligus
+│   ├── build-installer.bat    # build Release + installer + dist\version.json
 │   └── redist/                # (opsional) taruh vc_redist.x64.exe di sini
 └── ui/
     ├── kasir.html     # halaman kasir (dibuka di jendela webview)
@@ -110,8 +115,11 @@ cmake -S . -B build -DENABLE_WEBVIEW=OFF
 | `--port N` | port server (default 8080) |
 | `--data-dir PATH` | folder database (default: folder data pengguna) |
 | `--ui-dir PATH` | folder `ui/` (default: dicari otomatis) |
+| `--update-url URL` | alamat `version.json` (menimpa nilai bawaan saat build) |
+| `--no-update` | matikan pemeriksaan pembaruan |
 | `--no-window` | jalankan server saja, buka lewat browser |
 | `--debug` | aktifkan DevTools di jendela (klik kanan, Inspect) |
+| `--version` | cetak nomor versi lalu keluar |
 
 Tips mengembangkan UI: jalankan `cafetaria --no-window --ui-dir ./ui`, buka
 `http://127.0.0.1:8080/kasir.html` di browser, lalu tekan F5 setiap selesai mengedit
@@ -128,22 +136,24 @@ dan program muncul di *Settings > Apps* sehingga bisa di-uninstall.
    Skrip ini cocok untuk Inno Setup 6.3 ke atas dan Inno Setup 7.
 2. Konfigurasi dan bangun versi **Release** (bukan Debug):
    ```
-   cmake -S . -B build -G "Visual Studio 18 2026"
+   cmake -S . -B build -G "Visual Studio 18 2026" -DUPDATE_URL=https://alamat-anda/version.json
    cmake --build build --config Release
    ```
+   (`-DUPDATE_URL` boleh dihilangkan jika belum memakai pembaruan otomatis; lihat bagian berikutnya.)
 3. (Opsional, disarankan) Unduh `vc_redist.x64.exe` dari https://aka.ms/vc14/vc_redist.x64.exe
    dan taruh di `installer\redist\`. Installer akan ikut membawanya supaya program jalan
    di komputer yang belum punya Visual C++ Runtime. Tanpa file ini, installer tetap jadi.
 4. Jalankan `installer\build-installer.bat`, atau buka `installer\cafetaria.iss` di Inno Setup
    lalu tekan Compile (Ctrl+F9).
 
-Hasilnya ada di `dist\CafetariaQueue-Setup.exe`.
+Hasilnya ada di `dist\CafetariaQueue-Setup.exe`. File batch juga membuat `dist\version.json`
+(berisi versi, SHA-256 installer, dan alamat unduhan) untuk pembaruan otomatis.
 
 Pengaturan yang bisa diubah dari command line:
 
 | Perubahan | Perintah |
 |---|---|
-| Nomor versi | `ISCC /DAppVersion=1.0.1 installer\cafetaria.iss` |
+| Nomor versi | ubah `VERSION` pada `project(...)` di `CMakeLists.txt` (installer mengikutinya otomatis) |
 | Lokasi exe selain `build\Release` (misalnya NMake/Ninja) | `ISCC /DBuildDir=..\build installer\cafetaria.iss` |
 
 Perilaku installer:
@@ -154,11 +164,92 @@ Perilaku installer:
   Saat uninstall, installer bertanya apakah data ikut dihapus (default: tidak).
 - **WebView2**: installer mengecek WebView2 Runtime dan memberi peringatan jika belum ada.
 - **Instalasi senyap** (tanpa pertanyaan): `CafetariaQueue-Setup.exe /SILENT`.
-  Ini berguna nanti untuk fitur auto-update.
+  Inilah yang dipakai fitur pembaruan otomatis.
 - Wizard berbahasa Inggris. Terjemahan Indonesia tidak bawaan Inno Setup;
   cara mengaktifkannya ada di komentar `[Languages]` pada skrip.
 - Windows SmartScreen akan memperingatkan karena installer belum ditandatangani
   (code signing berbayar). Untuk tugas, klik *More info* lalu *Run anyway*.
+
+## Pembaruan otomatis
+
+Aplikasi tetap berjalan penuh tanpa internet. Jika alamat `version.json` sudah dikonfigurasi,
+aplikasi memeriksa versi baru 5 detik setelah dibuka dan setiap 6 jam, di thread latar belakang.
+Kegagalan jaringan diabaikan tanpa pesan. Kasir juga bisa menekan **Cek pembaruan** kapan saja.
+
+Alurnya:
+
+```
+version.json di server --> bandingkan versi --> banner "Versi X tersedia" di halaman kasir
+   --> kasir klik "Perbarui sekarang" --> unduh installer --> cek SHA-256
+   --> jalankan installer senyap --> aplikasi menutup diri --> installer membuka aplikasi lagi
+```
+
+Pemasangan **tidak** terjadi otomatis tanpa persetujuan, supaya layanan tidak terputus di tengah
+antrean. Data aman karena database ada di folder terpisah, dan antrean dipulihkan saat aplikasi
+dibuka lagi (sekitar setengah menit tanpa layanan).
+
+### Format version.json
+
+```json
+{
+  "version": "1.1.0",
+  "url": "https://github.com/USER/REPO/releases/download/v1.1.0/CafetariaQueue-Setup.exe",
+  "sha256": "64 karakter heksadesimal dari installer",
+  "catatan": "Ringkasan perubahan (opsional)"
+}
+```
+
+`url` wajib HTTPS. `catatan` boleh dihilangkan. File ini dibuat otomatis oleh
+`installer\build-installer.bat` di folder `dist\` (tinggal ganti `url` dan `catatan`).
+
+### Pengaturan sekali di awal (contoh memakai GitHub)
+
+1. Buat repository GitHub publik, misalnya `USER/cafetaria-update`.
+2. Saat konfigurasi build, tanamkan alamat manifest ke dalam aplikasi
+   (perintah di bawah untuk Command Prompt/CMD; `^` menyambung baris):
+   ```
+   cmake -S . -B build -G "Visual Studio 18 2026" ^
+         -DUPDATE_URL=https://raw.githubusercontent.com/USER/cafetaria-update/main/version.json
+   ```
+3. Bagikan installer versi pertama ini secara manual. **Versi yang dibangun tanpa
+   `UPDATE_URL` tidak bisa memperbarui dirinya sendiri.**
+
+### Merilis versi baru
+
+1. Naikkan `VERSION` di `project(...)` pada `CMakeLists.txt` (misalnya `1.1.0`).
+2. Bangun ulang dan buat installer. Isi `CQ_DOWNLOAD_URL` agar `version.json` langsung benar:
+   ```
+   set CQ_DOWNLOAD_URL=https://github.com/USER/cafetaria-update/releases/download/v1.1.0/CafetariaQueue-Setup.exe
+   installer\build-installer.bat
+   ```
+3. Di GitHub, buat **Release** bertag `v1.1.0` dan unggah `dist\CafetariaQueue-Setup.exe`.
+4. **Terakhir**, ganti `version.json` di repository dengan `dist\version.json` (isi `catatan` dulu).
+   Urutan ini penting: manifest baru diumumkan setelah installernya benar-benar tersedia.
+   GitHub bisa menyimpan cache file mentah sekitar 5 menit.
+
+### Cara mencoba tanpa internet
+
+Taruh `version.json` dan installer di satu folder, jalankan `python -m http.server 9100`
+di folder itu, lalu jalankan aplikasi dengan
+`cafetaria.exe --update-url http://127.0.0.1:9100/version.json`.
+Alamat `http://` hanya diterima untuk `127.0.0.1` dan `localhost`.
+
+### Cara kerja teknis dan batasannya
+
+- Unduhan memakai `curl.exe` bawaan Windows 10 versi 1803 ke atas (`System32\curl.exe`),
+  dijalankan tanpa shell. Di Linux/macOS aplikasi hanya memeriksa dan memverifikasi unduhan;
+  pemasangan otomatis khusus Windows.
+- Aplikasi hanya menerima URL `https://`, menolak karakter aneh, dan membatasi ukuran
+  (manifest 64 KB, installer 300 MB, waktu tunggu terbatas).
+- Keutuhan installer dicek dengan **SHA-256** dari manifest. Perlindungan ini bergantung pada
+  keamanan tempat `version.json` disimpan: siapa pun yang bisa mengubah manifest bisa
+  mengarahkan pembaruan. Amankan akun GitHub dengan verifikasi dua langkah.
+  Untuk keamanan lebih tinggi, tambahkan tanda tangan digital pada manifest atau
+  *code signing* pada installer.
+- Pada Windows, `curl` dipanggil dengan `--ssl-no-revoke` karena pengecekan pencabutan
+  sertifikat sering gagal di jaringan kampus atau proxy.
+- Thread pembaruan menangkap semua exception, jadi manifest rusak tidak akan menjatuhkan
+  aplikasi kasir.
 
 ## Cara pakai
 
@@ -194,6 +285,9 @@ Semua respons berupa JSON. Endpoint bertanda *kasir* hanya diterima dari `127.0.
 | `POST /api/proses` | kasir | ambil pesanan terdepan (dequeue), status jadi `diproses` |
 | `POST /api/selesai/<nomor>` | kasir | tandai selesai |
 | `GET /api/info` | kasir | alamat LAN untuk QR |
+| `GET /api/update` | kasir | status pembaruan (`idle`, `memeriksa`, `tidak_ada`, `tersedia`, `mengunduh`, `memasang`, `gagal_periksa`, `gagal_pasang`) |
+| `POST /api/update/cek` | kasir | periksa versi baru sekarang |
+| `POST /api/update/pasang` | kasir | unduh dan pasang versi yang tersedia |
 
 Harga **tidak pernah** dipercaya dari klien: server menghitung total dari tabel `menu`.
 
@@ -214,10 +308,8 @@ for SQLite) saat aplikasi ditutup. Mengosongkan semua data: tutup aplikasi lalu 
 
 ## Ide pengembangan berikutnya
 
-- **Auto-update**: taruh `version.json` (versi, URL zip, SHA-256) di GitHub Releases atau
-  server sendiri. Saat start, cek di thread terpisah dan abaikan jika offline. Update `ui/`
-  cukup mengganti folder; update exe butuh `updater.exe` kecil. Data ada di folder
-  terpisah, jadi aman dari update.
+- Pembaruan otomatis yang menunggu saat antrean kosong, atau pemasangan terjadwal di luar jam layanan.
+- Tanda tangan digital pada `version.json` agar pembaruan tidak bergantung penuh pada keamanan server.
 - Nomor antrean yang mulai dari 1 setiap hari (tambah kolom tanggal).
 - Halaman admin untuk mengelola menu dan harga.
 - Cetak struk, laporan penjualan harian.
@@ -233,6 +325,15 @@ for SQLite) saat aplikasi ditutup. Mengosongkan semua data: tutup aplikasi lalu 
   menyisipkan skrip ke layar kasir.
 - Aplikasi sengaja menolak dibuka dua kali pada port yang sama, supaya antrean
   tidak terpecah.
+- Endpoint pembaruan hanya bisa dipakai dari komputer kasir. Detail keamanan unduhan
+  ada di bagian *Pembaruan otomatis*.
+
+## Status pengujian
+
+Diuji di Linux: seluruh API, logika antrean, pemulihan data, alur pembaruan (termasuk manifest
+rusak, checksum salah, server mati, dan URL tidak aman), dan penutupan jendela dari thread lain.
+Seluruh kode juga berhasil dikompilasi untuk Windows (MinGW). Bagian yang **belum diuji di Windows
+asli**: menjalankan `curl.exe`, menjalankan installer senyap, dan skrip Inno Setup serta file batch.
 
 ## Pustaka pihak ketiga
 

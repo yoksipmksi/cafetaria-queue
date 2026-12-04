@@ -1,0 +1,7 @@
+#pragma once
+// Dibuat otomatis oleh CMake (configure_file). Jangan diedit di folder build.
+// Versi diambil dari project(... VERSION x.y.z) di CMakeLists.txt.
+#define CQ_VERSION "@PROJECT_VERSION@"
+// Alamat version.json untuk pembaruan otomatis. Kosong = fitur nonaktif.
+// Diisi saat konfigurasi: cmake -S . -B build -DUPDATE_URL=https://...
+#define CQ_UPDATE_URL "@UPDATE_URL@"

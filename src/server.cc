@@ -32,6 +32,16 @@ json keJson(const std::vector<Pesanan>& daftar) {
   return arr;
 }
 
+json keJson(const StatusUpdate& u) {
+  return {{"aktif", u.aktif},
+          {"versi_sekarang", u.versiSekarang},
+          {"status", u.status},
+          {"versi_baru", u.versiBaru},
+          {"catatan", u.catatan},
+          {"pesan", u.pesan},
+          {"bisa_pasang", u.bisaPasang}};
+}
+
 void kirim(httplib::Response& res, int kode, const json& isi) {
   res.status = kode;
   res.set_header("Cache-Control", "no-store");
@@ -61,12 +71,13 @@ std::optional<int> bacaNomor(const std::string& s) {
 }  // namespace
 
 struct Server::Impl {
-  Impl(Layanan& l, std::filesystem::path ui, int p)
-      : layanan(l), folderUi(std::move(ui)), port(p) {}
+  Impl(Layanan& l, Updater& u, std::filesystem::path ui, int p)
+      : layanan(l), updater(u), folderUi(std::move(ui)), port(p) {}
 
   void daftarkanRute();
 
   Layanan& layanan;
+  Updater& updater;
   std::filesystem::path folderUi;
   int port;
   httplib::Server svr;
@@ -157,6 +168,25 @@ void Server::Impl::daftarkanRute() {
     kirim(res, 200, keJson(*p));
   });
 
+  // ---- Pembaruan aplikasi (khusus kasir) ----
+  svr.Get("/api/update", [this](const httplib::Request& req, httplib::Response& res) {
+    if (!wajibKasir(req, res)) return;
+    kirim(res, 200, keJson(updater.status()));
+  });
+
+  svr.Post("/api/update/cek", [this](const httplib::Request& req, httplib::Response& res) {
+    if (!wajibKasir(req, res)) return;
+    updater.periksaSekarang();
+    kirim(res, 200, keJson(updater.status()));
+  });
+
+  svr.Post("/api/update/pasang", [this](const httplib::Request& req, httplib::Response& res) {
+    if (!wajibKasir(req, res)) return;
+    std::string galat;
+    if (!updater.pasang(galat)) return kirimError(res, 409, galat);
+    kirim(res, 202, keJson(updater.status()));
+  });
+
   // Alamat yang bisa dibuka pelanggan dari HP (untuk teks/QR di halaman kasir)
   svr.Get("/api/info", [this](const httplib::Request& req, httplib::Response& res) {
     if (!wajibKasir(req, res)) return;
@@ -167,8 +197,8 @@ void Server::Impl::daftarkanRute() {
   });
 }
 
-Server::Server(Layanan& layanan, std::filesystem::path folderUi, int port)
-    : p_(std::make_unique<Impl>(layanan, std::move(folderUi), port)) {}
+Server::Server(Layanan& layanan, Updater& updater, std::filesystem::path folderUi, int port)
+    : p_(std::make_unique<Impl>(layanan, updater, std::move(folderUi), port)) {}
 
 Server::~Server() { berhenti(); }
 

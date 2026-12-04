@@ -1,9 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
-project(cafetaria_queue LANGUAGES C CXX)
+project(cafetaria_queue VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Alamat version.json untuk pembaruan otomatis (kosong = fitur nonaktif), contoh:
+#   cmake -S . -B build -DUPDATE_URL=https://raw.githubusercontent.com/USER/REPO/main/version.json
+set(UPDATE_URL "" CACHE STRING "URL version.json untuk pembaruan otomatis")
+configure_file(src/config.h.in ${CMAKE_BINARY_DIR}/generated/config.h @ONLY)
 
 # ON  = tampilkan jendela aplikasi (webview)
 # OFF = hanya server (buka http://127.0.0.1:8080/kasir.html lewat browser)
@@ -49,7 +54,11 @@ add_executable(cafetaria
   src/database.cc
   src/layanan.cc
   src/server.cc
+  src/updater.cc
+  src/sha256.cc
   src/util.cc)
+
+target_include_directories(cafetaria PRIVATE ${CMAKE_BINARY_DIR}/generated)
 
 target_link_libraries(cafetaria PRIVATE
   httplib::httplib
