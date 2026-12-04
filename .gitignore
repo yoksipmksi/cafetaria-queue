@@ -3,5 +3,5 @@ build/
 *.db
 *.db-wal
 *.db-shm
-dist/
+dist/*.exe
 installer/redist/*.exe
