@@ -36,13 +36,23 @@ struct ItemPesanan {
 };
 
 struct Pesanan {
-  int nomor = 0;      // nomor antrean (diberikan database)
+  int id = 0;         // ID internal (kunci database); dipakai di alamat/API
+  int nomor = 0;      // nomor antrean yang dilihat pelanggan; mulai dari 1 setiap toko dibuka
+  int sesiId = 0;     // sesi buka-tutup toko tempat pesanan ini dibuat
   std::string nama;
   std::vector<ItemPesanan> item;
   int total = 0;
   Status status = Status::Menunggu;
   std::string waktuMasuk;
   std::string waktuSelesai;
+};
+
+// Satu periode toko buka sampai tutup. Nomor antrean mulai dari 1 pada tiap sesi.
+struct Sesi {
+  int id = 0;
+  std::string dibuka;
+  std::string ditutup;                      // kosong = toko masih buka
+  bool buka() const { return ditutup.empty(); }
 };
 
 }  // namespace cq

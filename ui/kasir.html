@@ -8,16 +8,26 @@
 </head>
 <body class="kasir-page">
   <header class="topbar">
-    <h1>Kasir kafetaria</h1>
+    <h1>Kasir kafetaria <span class="versi" id="versi"></span></h1>
     <div class="top-actions">
+      <button class="btn" id="btn-cek-update" type="button" hidden>Cek pembaruan</button>
+      <a class="btn" href="menu.html">Kelola menu</a>
       <a class="btn" href="pesan.html?kasir=1">Tambah pesanan</a>
       <button class="btn" id="btn-alamat" type="button">Alamat untuk pelanggan</button>
     </div>
   </header>
   <p class="banner" id="offline" role="status" hidden>Koneksi ke aplikasi terputus. Mencoba lagi…</p>
+  <div class="toko-bar" id="toko-bar" role="status">
+    <span id="toko-teks">Memuat…</span>
+    <button class="btn small" id="btn-toko" type="button" hidden>Tutup toko</button>
+  </div>
+  <div class="update-bar" id="update-bar" role="status" hidden>
+    <span id="update-teks"></span>
+    <button class="btn small primary" id="btn-pasang" type="button" hidden>Perbarui sekarang</button>
+  </div>
 
   <main class="board">
-    <section class="col menunggu" aria-labelledby="h-menunggu">
+    <section class="col" aria-labelledby="h-menunggu">
       <div class="col-head">
         <h2 id="h-menunggu">Menunggu <span class="count" id="n-menunggu">0</span></h2>
         <button class="btn primary" id="btn-proses" type="button" disabled>Proses berikutnya</button>
@@ -25,7 +35,7 @@
       <ol class="rows" id="list-menunggu"></ol>
     </section>
 
-    <section class="col diproses" aria-labelledby="h-diproses">
+    <section class="col" aria-labelledby="h-diproses">
       <div class="col-head">
         <h2 id="h-diproses">Sedang diproses <span class="count" id="n-diproses">0</span></h2>
       </div>
@@ -45,6 +55,25 @@
     <p>Pelanggan memindai kode ini dari HP yang tersambung ke Wi-Fi yang sama dengan komputer ini.</p>
     <div id="alamat-isi"></div>
     <form method="dialog"><button class="btn">Tutup</button></form>
+  </dialog>
+
+  <dialog id="dlg-toko">
+    <h2>Tutup toko sekarang?</h2>
+    <p>Pelanggan tidak bisa memesan lagi. Saat toko dibuka berikutnya, nomor antrean mulai dari 1.</p>
+    <form method="dialog">
+      <button class="btn" value="batal">Batal</button>
+      <button class="btn primary" value="ya">Tutup toko</button>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-update">
+    <h2>Perbarui aplikasi?</h2>
+    <p id="dlg-update-teks"></p>
+    <p>Aplikasi akan tertutup dan terbuka lagi sendiri (sekitar setengah menit). Antrean tidak hilang, dan halaman status di HP pelanggan tersambung kembali otomatis.</p>
+    <form method="dialog">
+      <button class="btn" value="batal">Nanti saja</button>
+      <button class="btn primary" value="ya">Perbarui sekarang</button>
+    </form>
   </dialog>
 
   <div class="toast" id="toast" role="status" hidden></div>

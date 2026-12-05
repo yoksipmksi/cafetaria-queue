@@ -47,7 +47,26 @@ async function api(path, opsi = {}) {
 const waktuJam = (s) => (s ? s.slice(11, 16) : '');          // "2026-12-03 12:05:01" -> "12:05"
 const ringkasItem = (item) => item.map((i) => i.jumlah + '× ' + i.menu).join(', ');
 
-// Ingat nomor pesanan terakhir di HP (opsional; boleh gagal).
-const NOMOR_KEY = 'cafetaria.nomorTerakhir';
-function simpanNomor(n) { try { localStorage.setItem(NOMOR_KEY, String(n)); } catch (_) {} }
-function ambilNomor() { try { return localStorage.getItem(NOMOR_KEY); } catch (_) { return null; } }
+// Ingat pesanan terakhir di HP (opsional; boleh gagal).
+const PESANAN_KEY = 'cafetaria.pesananTerakhir';
+function simpanPesananTerakhir(p) {
+  try { localStorage.setItem(PESANAN_KEY, JSON.stringify({ id: p.id, nomor: p.nomor })); } catch (_) {}
+}
+function ambilPesananTerakhir() {
+  try {
+    const x = JSON.parse(localStorage.getItem(PESANAN_KEY) || 'null');
+    if (x && Number.isInteger(x.id) && Number.isInteger(x.nomor)) return x;
+  } catch (_) {}
+  return null;
+}
+
+// Pesan singkat di bawah layar. Butuh elemen <div class="toast" id="toast" hidden>.
+let _toastTimer = null;
+function tampilkanToast(pesan) {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  t.textContent = pesan;
+  t.hidden = false;
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+}

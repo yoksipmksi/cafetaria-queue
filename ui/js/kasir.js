@@ -15,11 +15,6 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
   }
 
-  function lama(s) {
-    const m = Math.max(0, Math.floor((Date.now() - new Date(s.replace(' ', 'T'))) / 60000));
-    return h('span', { class: m >= 10 ? 'late' : '' }, m < 1 ? 'baru' : m + ' mnt');
-  }
-
   function baris(p, { berikutnya = false, redup = false, aksi = null, meta = null } = {}) {
     return h('li', { class: 'row' + (berikutnya ? ' next' : '') + (redup ? ' dim' : '') },
       h('span', { class: 'chip' }, p.nomor),
@@ -28,8 +23,7 @@
         h('div', { class: 'row-items' }, ringkasItem(p.item)),
         h('div', { class: 'row-meta' },
           h('span', { class: 'row-total' }, rupiah(p.total)),
-          h('span', { class: 'row-time' }, meta || 'Masuk ' + waktuJam(p.waktu_masuk)),
-          meta ? null : lama(p.waktu_masuk))),
+          h('span', { class: 'row-time' }, meta || 'Masuk ' + waktuJam(p.waktu_masuk)))),
       aksi);
   }
 
@@ -41,10 +35,9 @@
     ul.replaceChildren(...daftar.map(buat));
   }
 
-  async function lakukan(path, ok) {
+  async function lakukan(path) {
     try {
       await api(path, { method: 'POST' });
-      if (ok) toast(ok);
     } catch (e) {
       toast(e.message);
     }
@@ -52,13 +45,32 @@
     muat();
   }
 
+  function gambarToko(t) {
+    const bar = $('toko-bar');
+    const tombol = $('btn-toko');
+    bar.classList.toggle('tutup', !t.buka);
+    tombol.hidden = false;
+    if (t.buka) {
+      $('toko-teks').textContent = 'Toko buka sejak ' + waktuJam(t.sejak) +
+        '. Nomor antrean berikutnya: ' + t.nomor_berikutnya + '.';
+      tombol.textContent = 'Tutup toko';
+      tombol.classList.remove('primary');
+    } else {
+      $('toko-teks').textContent = 'Toko tutup. Pelanggan belum bisa memesan. Saat dibuka, nomor antrean mulai dari 1.';
+      tombol.textContent = 'Buka toko';
+      tombol.classList.add('primary');
+    }
+  }
+
   async function muat() {
     try {
-      const [a, r] = await Promise.all([api('/api/antrean'), api('/api/riwayat')]);
+      const [a, r, t] = await Promise.all([api('/api/antrean'), api('/api/riwayat'), api('/api/toko')]);
       $('offline').hidden = true;
-      const kunci = JSON.stringify([a, r, Math.floor(Date.now() / 60000)]);
+      const kunci = JSON.stringify([a, r, t]);
       if (kunci === terakhir) return;
       terakhir = kunci;
+
+      gambarToko(t);
 
       $('n-menunggu').textContent = a.menunggu.length;
       $('n-diproses').textContent = a.diproses.length;
@@ -70,7 +82,7 @@
       isi($('list-diproses'), a.diproses, 'Tidak ada pesanan yang sedang diproses.',
           (p) => baris(p, {
             aksi: h('button', { class: 'btn small primary', type: 'button',
-                                onclick: () => lakukan('/api/selesai/' + p.nomor, 'Pesanan #' + p.nomor + ' selesai.') }, 'Selesai')
+                                onclick: () => lakukan('/api/selesai/' + p.id) }, 'Selesai')
           }));
 
       isi($('list-riwayat'), r, 'Belum ada pesanan yang selesai.',
@@ -81,6 +93,18 @@
   }
 
   $('btn-proses').addEventListener('click', () => lakukan('/api/proses'));
+
+  $('btn-toko').addEventListener('click', () => {
+    if ($('toko-bar').classList.contains('tutup')) {
+      lakukan('/api/toko/buka');
+    } else {
+      $('dlg-toko').returnValue = '';
+      $('dlg-toko').showModal();
+    }
+  });
+  $('dlg-toko').addEventListener('close', () => {
+    if ($('dlg-toko').returnValue === 'ya') lakukan('/api/toko/tutup');
+  });
 
   $('btn-alamat').addEventListener('click', async () => {
     const kotak = $('alamat-isi');
@@ -108,6 +132,82 @@
     }
   });
 
+  // ---------- Pembaruan aplikasi ----------
+  let infoUpdate = null;
+
+  function gambarUpdate(u) {
+    infoUpdate = u;
+    $('versi').textContent = 'v' + u.versi_sekarang;
+    $('btn-cek-update').hidden = !u.aktif;
+
+    const bar = $('update-bar');
+    const teks = $('update-teks');
+    const tombol = $('btn-pasang');
+    bar.classList.remove('gagal');
+    tombol.hidden = true;
+
+    if (u.status === 'tersedia') {
+      teks.textContent = 'Versi ' + u.versi_baru + ' tersedia' + (u.catatan ? ': ' + u.catatan : '.');
+      tombol.textContent = 'Perbarui sekarang';
+      tombol.hidden = !u.bisa_pasang;
+    } else if (u.status === 'mengunduh') {
+      teks.textContent = 'Mengunduh versi ' + u.versi_baru + '…';
+    } else if (u.status === 'memasang') {
+      teks.textContent = 'Memasang versi ' + u.versi_baru + '. Aplikasi akan tertutup dan terbuka lagi sendiri.';
+    } else if (u.status === 'gagal_pasang') {
+      bar.classList.add('gagal');
+      teks.textContent = 'Pembaruan gagal: ' + u.pesan;
+      tombol.textContent = 'Coba lagi';
+      tombol.hidden = !u.bisa_pasang;
+    } else {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+  }
+
+  async function muatUpdate() {
+    try { gambarUpdate(await api('/api/update')); } catch (_) { /* diam: jangan ganggu kasir */ }
+  }
+
+  $('btn-cek-update').addEventListener('click', async () => {
+    try {
+      await api('/api/update/cek', { method: 'POST' });
+      toast('Memeriksa pembaruan…');
+      for (let i = 0; i < 25; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const u = await api('/api/update');
+        gambarUpdate(u);
+        if (u.status === 'memeriksa') continue;
+        if (u.status === 'tidak_ada') toast('Sudah memakai versi terbaru (v' + u.versi_sekarang + ').');
+        else if (u.status === 'gagal_periksa') toast(u.pesan);
+        return;
+      }
+    } catch (e) {
+      toast(e.message);
+    }
+  });
+
+  $('btn-pasang').addEventListener('click', () => {
+    if (!infoUpdate) return;
+    $('dlg-update-teks').textContent =
+      'Versi ' + infoUpdate.versi_baru + ' akan diunduh, diperiksa keutuhannya, lalu dipasang.';
+    $('dlg-update').returnValue = '';
+    $('dlg-update').showModal();
+  });
+
+  $('dlg-update').addEventListener('close', async () => {
+    if ($('dlg-update').returnValue !== 'ya') return;
+    try {
+      await api('/api/update/pasang', { method: 'POST' });
+      await muatUpdate();
+    } catch (e) {
+      toast(e.message);
+    }
+  });
+
   muat();
   setInterval(muat, JEDA_MS);
+  muatUpdate();
+  setInterval(muatUpdate, 3000);
 })();

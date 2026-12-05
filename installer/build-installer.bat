@@ -8,11 +8,12 @@ rem
 rem Pengaturan opsional (environment variable):
 rem   CQ_BUILD_DIR      lokasi exe, default build\Release (NMake/Ninja: build)
 rem   CQ_DOWNLOAD_URL   alamat unduhan installer yang ditulis ke version.json
+rem                     (default: GitHub Release v<versi> di repository yoksipmksi/cafetaria-queue)
+rem   CQ_ISCC           lokasi ISCC.exe jika Inno Setup tidak dipasang di folder bawaan
 setlocal
 cd /d "%~dp0.."
 
 if not defined CQ_BUILD_DIR set "CQ_BUILD_DIR=build\Release"
-if not defined CQ_DOWNLOAD_URL set "CQ_DOWNLOAD_URL=https://github.com/yoksipmksi/cafetaria-queue/releases/download/v1.0.0/CafetariaQueue-Setup.exe"
 
 echo [1/3] Membangun versi Release...
 cmake --build build --config Release
@@ -23,9 +24,19 @@ for /f "delims=" %%v in ('"%CQ_BUILD_DIR%\cafetaria.exe" --version') do set "APP
 if not defined APPVER goto gagal_versi
 echo Versi aplikasi: %APPVER%
 
+rem Alamat unduhan mengikuti nomor versi, supaya tidak menunjuk ke installer versi lama.
+if not defined CQ_DOWNLOAD_URL set "CQ_DOWNLOAD_URL=https://github.com/yoksipmksi/cafetaria-queue/releases/download/v%APPVER%/CafetariaQueue-Setup.exe"
+
 echo [2/3] Membuat installer...
 set "ISCC="
+if defined CQ_ISCC call :cari "%CQ_ISCC%"
 call :cari "D:\Inno Setup 7\ISCC.exe"
+call :cari "%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe"
+call :cari "%ProgramFiles%\Inno Setup 7\ISCC.exe"
+call :cari "%ProgramFiles(x86)%\Inno Setup 7\ISCC.exe"
+call :cari "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
+call :cari "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+call :cari "%ProgramFiles%\Inno Setup 6\ISCC.exe"
 if not defined ISCC goto tanpa_inno
 
 "%ISCC%" "/DAppVersion=%APPVER%" "/DBuildDir=..\%CQ_BUILD_DIR%" "installer\cafetaria.iss"
@@ -48,8 +59,11 @@ echo.
 echo Selesai:
 echo   dist\CafetariaQueue-Setup.exe
 echo   dist\version.json
-echo %CQ_DOWNLOAD_URL% | findstr /c:"GANTI-DENGAN" > nul
-if not errorlevel 1 echo PERHATIAN: buka dist\version.json lalu ganti isi "url" dan "catatan".
+echo.
+echo Langkah berikutnya, urutannya penting:
+echo   1. Di GitHub buat Release bertag v%APPVER% lalu unggah dist\CafetariaQueue-Setup.exe
+echo   2. Isi "catatan" di dist\version.json, salin ke root repository sebagai version.json
+echo   3. Commit dan push version.json (pembaruan baru diumumkan setelah langkah ini)
 exit /b 0
 
 :cari
@@ -68,7 +82,7 @@ exit /b 1
 
 :tanpa_inno
 echo.
-echo Inno Setup tidak ditemukan. Pasang dari jrsoftware.org, lalu coba lagi.
+echo Inno Setup tidak ditemukan. Pasang dari jrsoftware.org, atau isi CQ_ISCC dengan lokasi ISCC.exe.
 exit /b 1
 
 :gagal_inno

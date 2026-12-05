@@ -9,13 +9,16 @@ Pelanggan bisa memesan lewat HP selama satu jaringan Wi-Fi dengan komputer kasir
 
 ## Fitur
 
-- Pesanan masuk mendapat **nomor antrean otomatis**.
+- **Menu diisi manual** oleh kasir lewat halaman *Kelola menu* (tambah, ubah harga, sembunyikan, hapus).
+- **Toko buka/tutup**: nomor antrean **mulai dari 1** setiap toko dibuka. Saat toko tutup, pelanggan tidak bisa memesan.
+- Pesanan masuk mendapat nomor antrean otomatis.
 - Kasir melihat tiga daftar: **menunggu**, **sedang diproses**, dan **selesai terakhir**.
 - Pesanan diproses berdasarkan urutan masuk (**FIFO**), dengan tombol *Proses berikutnya*.
 - Pelanggan memesan dari HP dan memantau status pesanannya sendiri
   (menunggu, sedang disiapkan, selesai, plus jumlah pesanan di depannya).
 - Kasir juga bisa menambah pesanan langsung (pelanggan yang datang ke konter).
 - Data tersimpan di SQLite, jadi **antrean tidak hilang** saat aplikasi ditutup.
+- Di Windows aplikasi berjalan tanpa jendela terminal (aplikasi GUI).
 - Kode QR alamat pelanggan (dibuat offline) di halaman kasir.
 - **Pembaruan otomatis**: aplikasi memeriksa versi baru di latar belakang (diam jika offline),
   lalu kasir tinggal menekan *Perbarui sekarang*.
@@ -56,12 +59,13 @@ cafetaria-queue/
 │   └── redist/                # (opsional) taruh vc_redist.x64.exe di sini
 └── ui/
     ├── kasir.html     # halaman kasir (dibuka di jendela webview)
+    ├── menu.html      # kelola menu (khusus komputer kasir)
     ├── pesan.html     # halaman pesan (pelanggan dan kasir)
     ├── status.html    # halaman status pesanan (pelanggan)
     ├── css/style.css
     └── js/
         ├── common.js  # fungsi bantu: api(), h(), rupiah()
-        ├── kasir.js, pesan.js, status.js
+        ├── kasir.js, menu.js, pesan.js, status.js
         └── vendor/qrcode.js   # library QR (MIT), disimpan lokal agar offline
 ```
 
@@ -73,7 +77,7 @@ cafetaria-queue/
 | Proses pesanan (dequeue) | `Antrean::prosesBerikutnya()` memakai `front` dan `pop_front` |
 | Tampilkan antrean | `GET /api/antrean`, ditampilkan `kasir.js` |
 | Pesanan selesai dihapus dari antrean | `Antrean::selesaikan()` |
-| Nomor antrean otomatis | `AUTOINCREMENT` di tabel `pesanan` |
+| Nomor antrean otomatis | kolom `no_antrean`, dihitung per sesi toko (mulai dari 1 tiap toko dibuka) |
 | Keluar dari program | tutup jendela (server berhenti otomatis) |
 
 `std::deque` dipakai, bukan `std::queue`, karena `std::queue` tidak bisa dibaca
@@ -101,6 +105,13 @@ Hasil build (folder `ui/` otomatis disalin di samping program):
 
 - Windows (Visual Studio): `build\Release\cafetaria.exe`
 - Windows (MinGW/Ninja), Linux, macOS: `build/cafetaria`
+
+Di Windows program dibangun sebagai **aplikasi GUI** (tanpa jendela terminal). Pesan galat tampil sebagai
+kotak dialog, dan catatan kejadian ditulis ke `aplikasi.log` di folder data. Untuk debugging dengan konsol:
+
+```
+cmake -S . -B build -DSHOW_CONSOLE=ON
+```
 
 Hanya server tanpa jendela (berguna untuk mengembangkan UI lewat browser):
 
@@ -163,12 +174,32 @@ Perilaku installer:
 - **Data aman**: database ada di `%APPDATA%\CafetariaQueue`, di luar folder program.
   Saat uninstall, installer bertanya apakah data ikut dihapus (default: tidak).
 - **WebView2**: installer mengecek WebView2 Runtime dan memberi peringatan jika belum ada.
+- **Kenapa kadang diminta restart?** Penyebab paling mungkin adalah `vc_redist.x64.exe` mengganti file runtime
+  yang sedang dipakai Windows, sehingga Inno Setup meminta restart. Karena itu installer hanya menjalankannya
+  jika Visual C++ Runtime belum ada atau lebih lama dari `MinVCMinor` (50 untuk Visual Studio 2026; ubah di
+  `cafetaria.iss` jika memakai versi lain). Untuk memastikan penyebabnya, jalankan
+  `CafetariaQueue-Setup.exe /LOG=C:\temp\setup.log` dan cari kata *restart* di berkas log itu.
 - **Instalasi senyap** (tanpa pertanyaan): `CafetariaQueue-Setup.exe /SILENT`.
   Inilah yang dipakai fitur pembaruan otomatis.
 - Wizard berbahasa Inggris. Terjemahan Indonesia tidak bawaan Inno Setup;
   cara mengaktifkannya ada di komentar `[Languages]` pada skrip.
 - Windows SmartScreen akan memperingatkan karena installer belum ditandatangani
   (code signing berbayar). Untuk tugas, klik *More info* lalu *Run anyway*.
+
+## Git: berkas yang tidak perlu di-commit
+
+`.gitignore` sudah mengecualikan `build/`, `dist/` (installer dan `version.json` hasil build), `installer/redist/*.exe`
+(`vc_redist`), `.vs/`, `out/`, `*.db`, dan `*.log`. Installer dibagikan lewat **GitHub Releases**, bukan di repository.
+
+Jika berkas besar terlanjur di-commit, menambahkannya ke `.gitignore` saja tidak cukup. Lepaskan dari Git:
+
+```
+git rm --cached installer/redist/vc_redist.x64.exe
+git rm -r --cached dist build
+git commit -m "Berhenti melacak berkas build"
+```
+
+Riwayat lama tetap menyimpan berkas itu. Jika ukuran repository masih besar, bersihkan riwayat dengan `git filter-repo`.
 
 ## Pembaruan otomatis
 
@@ -200,7 +231,8 @@ dibuka lagi (sekitar setengah menit tanpa layanan).
 ```
 
 `url` wajib HTTPS. `catatan` boleh dihilangkan. File ini dibuat otomatis oleh
-`installer\build-installer.bat` di folder `dist\` (tinggal ganti `url` dan `catatan`).
+`installer\build-installer.bat` di folder `dist\`. `url` otomatis mengikuti nomor versi
+(`.../releases/download/v<versi>/CafetariaQueue-Setup.exe`); tinggal isi `catatan`.
 
 ### Pengaturan sekali di awal (contoh memakai GitHub)
 
@@ -253,15 +285,20 @@ Alamat `http://` hanya diterima untuk `127.0.0.1` dan `localhost`.
 
 ## Cara pakai
 
-1. Jalankan `cafetaria`. Jendela kasir terbuka dan konsol mencetak alamat untuk pelanggan.
-2. Hubungkan komputer kasir dan HP pelanggan ke **Wi-Fi yang sama**
+1. Jalankan `cafetaria`. Jendela kasir terbuka (alamat pelanggan ada di tombol *Alamat untuk pelanggan*).
+2. **Isi menu**: klik *Kelola menu*, lalu tambahkan nama dan harga (atau *Isi dengan menu contoh*).
+   Instalasi baru dimulai dengan menu kosong.
+3. **Buka toko**: klik *Buka toko* di bar atas halaman kasir. Nomor antrean mulai dari 1.
+4. Hubungkan komputer kasir dan HP pelanggan ke **Wi-Fi yang sama**
    (atau nyalakan hotspot).
-3. Di halaman kasir, klik **Alamat untuk pelanggan**, lalu pelanggan memindai QR
+5. Di halaman kasir, klik **Alamat untuk pelanggan**, lalu pelanggan memindai QR
    atau mengetik alamatnya (contoh `http://192.168.1.5:8080/pesan.html`).
-4. Pelanggan mengisi nama, memilih menu, lalu *Kirim pesanan*. Mereka mendapat
+6. Pelanggan mengisi nama, memilih menu, lalu *Kirim pesanan*. Mereka mendapat
    nomor antrean dan halaman status yang diperbarui otomatis tiap 3 detik.
-5. Kasir menekan **Proses berikutnya** untuk mengambil pesanan terdepan, lalu
+7. Kasir menekan **Proses berikutnya** untuk mengambil pesanan terdepan, lalu
    **Selesai** setelah makanan diserahkan.
+8. Akhir hari: klik **Tutup toko** (hanya bisa jika semua pesanan sudah selesai). Saat toko dibuka lagi,
+   nomor antrean kembali mulai dari 1.
 
 ### Jika HP tidak bisa membuka halaman
 
@@ -277,13 +314,21 @@ Semua respons berupa JSON. Endpoint bertanda *kasir* hanya diterima dari `127.0.
 
 | Method dan path | Akses | Fungsi |
 |---|---|---|
-| `GET /api/menu` | semua | daftar menu aktif |
+| `GET /api/toko` | semua | status toko: `buka`, `sejak`, `nomor_berikutnya` |
+| `GET /api/menu` | semua | daftar menu yang tampil |
 | `POST /api/pesanan` | semua | buat pesanan, isi: `{"nama":"Rina","item":[{"menu_id":1,"jumlah":2}]}` |
-| `GET /api/pesanan/<nomor>` | semua | status pesanan + `didepan` (jumlah pesanan di depannya) |
+| `GET /api/pesanan/<id>` | semua | status pesanan + `didepan` (jumlah pesanan di depannya). `id` adalah ID internal; `nomor` adalah nomor antrean yang dilihat pelanggan |
 | `GET /api/antrean` | kasir | daftar `menunggu` dan `diproses` |
 | `GET /api/riwayat` | kasir | 15 pesanan selesai terakhir |
 | `POST /api/proses` | kasir | ambil pesanan terdepan (dequeue), status jadi `diproses` |
-| `POST /api/selesai/<nomor>` | kasir | tandai selesai |
+| `POST /api/selesai/<id>` | kasir | tandai selesai |
+| `POST /api/toko/buka` | kasir | buka toko (sesi baru, nomor mulai dari 1) |
+| `POST /api/toko/tutup` | kasir | tutup toko; ditolak (409) jika masih ada pesanan belum selesai |
+| `GET /api/menu/semua` | kasir | semua menu termasuk yang disembunyikan |
+| `POST /api/menu` | kasir | tambah menu: `{"nama":"Nasi Uduk","harga":12000}` |
+| `PUT /api/menu/<id>` | kasir | ubah menu: `{"nama":..., "harga":..., "aktif":true}` |
+| `DELETE /api/menu/<id>` | kasir | hapus menu (riwayat pesanan tidak berubah) |
+| `POST /api/menu/contoh` | kasir | isi menu contoh, hanya jika menu masih kosong |
 | `GET /api/info` | kasir | alamat LAN untuk QR |
 | `GET /api/update` | kasir | status pembaruan (`idle`, `memeriksa`, `tidak_ada`, `tersedia`, `mengunduh`, `memasang`, `gagal_periksa`, `gagal_pasang`) |
 | `POST /api/update/cek` | kasir | periksa versi baru sekarang |
@@ -299,12 +344,13 @@ File `antrean.db` ada di folder data pengguna:
 - Linux: `~/.local/share/cafetaria-queue/`
 - macOS: `~/Library/Application Support/CafetariaQueue/`
 
-Tabel: `menu` (diisi 8 menu contoh saat pertama dibuka), `pesanan`, `item_pesanan`
-(menyimpan harga satuan saat dipesan). Versi skema dicatat di `PRAGMA user_version`;
+Tabel: `menu` (kosong di awal; diisi lewat halaman Kelola menu), `sesi` (satu baris per periode toko buka-tutup),
+`pesanan` (`id` internal, `no_antrean` per sesi, `sesi_id`), dan `item_pesanan` (menyimpan nama dan harga saat dipesan).
+Database dari versi sebelumnya dimigrasi otomatis saat aplikasi dibuka; datanya menjadi sesi 1. Versi skema dicatat di `PRAGMA user_version`;
 untuk menambah kolom nanti, tambahkan blok `if (versi < 2)` di `Database::migrasi()`.
 
-Mengganti menu: ubah tabel `menu` dengan aplikasi SQLite apa pun (misalnya DB Browser
-for SQLite) saat aplikasi ditutup. Mengosongkan semua data: tutup aplikasi lalu hapus `antrean.db`.
+Mengelola menu cukup lewat halaman *Kelola menu*. Catatan kejadian dan galat ada di `aplikasi.log` pada folder yang sama.
+Mengosongkan semua data: tutup aplikasi lalu hapus `antrean.db`.
 
 ## Ide pengembangan berikutnya
 
@@ -321,6 +367,8 @@ for SQLite) saat aplikasi ditutup. Mengosongkan semua data: tutup aplikasi lalu 
 - Server memakai HTTP biasa tanpa login, cukup untuk jaringan lokal tugas/demo.
   Siapa pun di jaringan yang sama bisa membuat pesanan; kalau perlu, batasi
   jumlah pesanan aktif per perangkat.
+- ID pesanan berurutan, jadi siapa pun di jaringan yang sama bisa menebak alamat status pesanan orang lain
+  (nama dan isi pesanan). Untuk keamanan lebih baik, ganti ID dengan token acak.
 - Nama pelanggan selalu ditampilkan sebagai teks (bukan HTML), jadi tidak bisa
   menyisipkan skrip ke layar kasir.
 - Aplikasi sengaja menolak dibuka dua kali pada port yang sama, supaya antrean
@@ -330,10 +378,12 @@ for SQLite) saat aplikasi ditutup. Mengosongkan semua data: tutup aplikasi lalu 
 
 ## Status pengujian
 
-Diuji di Linux: seluruh API, logika antrean, pemulihan data, alur pembaruan (termasuk manifest
+Diuji di Linux: seluruh API, logika antrean, migrasi database lama ke skema sesi, buka/tutup toko, pengelolaan menu,
+alur lengkap di browser (pesan dari layar HP, proses di kasir), pemulihan data, alur pembaruan (termasuk manifest
 rusak, checksum salah, server mati, dan URL tidak aman), dan penutupan jendela dari thread lain.
 Seluruh kode juga berhasil dikompilasi untuk Windows (MinGW). Bagian yang **belum diuji di Windows
-asli**: menjalankan `curl.exe`, menjalankan installer senyap, dan skrip Inno Setup serta file batch.
+asli**: menjalankan `curl.exe`, menjalankan installer senyap, mode aplikasi GUI tanpa terminal,
+kotak dialog galat, serta skrip Inno Setup dan file batch.
 
 ## Pustaka pihak ketiga
 

@@ -18,9 +18,9 @@ std::optional<Pesanan> Antrean::prosesBerikutnya() {
   return p;
 }
 
-std::optional<Pesanan> Antrean::selesaikan(int nomor) {
+std::optional<Pesanan> Antrean::selesaikan(int id) {
   auto it = std::find_if(diproses_.begin(), diproses_.end(),
-                         [nomor](const Pesanan& p) { return p.nomor == nomor; });
+                         [id](const Pesanan& p) { return p.id == id; });
   if (it == diproses_.end()) return std::nullopt;
   Pesanan p = *it;
   diproses_.erase(it);
@@ -28,18 +28,18 @@ std::optional<Pesanan> Antrean::selesaikan(int nomor) {
   return p;
 }
 
-std::optional<Pesanan> Antrean::cari(int nomor) const {
+std::optional<Pesanan> Antrean::cari(int id) const {
   for (const auto& p : menunggu_)
-    if (p.nomor == nomor) return p;
+    if (p.id == id) return p;
   for (const auto& p : diproses_)
-    if (p.nomor == nomor) return p;
+    if (p.id == id) return p;
   return std::nullopt;
 }
 
-int Antrean::didepan(int nomor) const {
+int Antrean::didepan(int id) const {
   int i = 0;
   for (const auto& p : menunggu_) {
-    if (p.nomor == nomor) return i;
+    if (p.id == id) return i;
     ++i;
   }
   return -1;

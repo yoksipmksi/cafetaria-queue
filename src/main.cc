@@ -87,6 +87,7 @@ bool bacaOpsi(int argc, char** argv, Opsi& o) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  cq::sambungkanKonsolInduk();
   Opsi opsi;
   if (!bacaOpsi(argc, argv, opsi)) { tampilkanBantuan(); return 1; }
   if (opsi.tampilkanVersi) { std::cout << CQ_VERSION << "\n"; return 0; }
@@ -95,13 +96,15 @@ int main(int argc, char** argv) {
     // 1. Folder UI
     cq::fs::path ui = cq::cariFolderUi(opsi.folderUi);
     if (ui.empty()) {
-      std::cerr << "Folder ui/ tidak ditemukan. Gunakan --ui-dir PATH.\n";
+      cq::tampilkanGalat("Folder ui/ tidak ditemukan. Pasang ulang aplikasi, atau gunakan --ui-dir PATH.");
       return 1;
     }
 
     // 2. Database (buat folder data bila belum ada)
     cq::fs::path dataDir = opsi.folderData.empty() ? cq::folderData() : opsi.folderData;
     cq::fs::create_directories(dataDir);
+    cq::aturFileLog(dataDir / "aplikasi.log");
+    cq::catat(std::string("Aplikasi dimulai, versi ") + CQ_VERSION);
     cq::Database db(dataDir / "antrean.db");
 
     // 3. Logika, pembaruan, server (urutan penting: server dihancurkan lebih dulu)
@@ -116,8 +119,9 @@ int main(int argc, char** argv) {
 
     cq::Server server(layanan, updater, ui, opsi.port);
     if (!server.mulai()) {
-      std::cerr << "Gagal membuka port " << opsi.port
-                << ". Mungkin sudah dipakai; coba --port 8081.\n";
+      cq::tampilkanGalat("Gagal membuka port " + std::to_string(opsi.port) +
+                         ". Kemungkinan aplikasi ini sudah terbuka, atau port dipakai program lain. "
+                         "Tutup aplikasi yang lama, atau jalankan dengan --port 8081.");
       return 1;
     }
     updater.mulai(5);   // periksa pembaruan di latar belakang (diam jika offline)
@@ -132,6 +136,7 @@ int main(int argc, char** argv) {
     for (const auto& ip : cq::alamatLokal())
       std::cout << "  http://" << ip << ":" << opsi.port << "/pesan.html\n";
     std::cout.flush();
+    cq::catat("Server berjalan di port " + std::to_string(opsi.port));
 
     // 4. Jendela webview (atau tunggu Ctrl+C jika --no-window)
     bool jendelaJalan = false;
@@ -153,8 +158,19 @@ int main(int argc, char** argv) {
           gTutupJendela = nullptr;
         }
       } catch (const std::exception& e) {
+        cq::catat(std::string("Jendela webview gagal dibuka: ") + e.what());
         std::cerr << "Jendela webview gagal dibuka: " << e.what() << "\n";
       }
+    }
+#endif
+#if defined(_WIN32)
+    // Aplikasi Windows tidak punya konsol: tanpa jendela, program akan berjalan tak terlihat.
+    // Jadi jika jendela gagal dibuka, beri tahu pengguna lalu berhenti.
+    if (!jendelaJalan && !opsi.tanpaJendela) {
+      cq::tampilkanGalat("Jendela aplikasi tidak bisa dibuka. Pastikan WebView2 Runtime sudah terpasang "
+                         "(https://developer.microsoft.com/microsoft-edge/webview2/), lalu coba lagi.");
+      server.berhenti();
+      return 1;
     }
 #endif
     if (!jendelaJalan) {
@@ -166,8 +182,9 @@ int main(int argc, char** argv) {
 
     server.berhenti();
   } catch (const std::exception& e) {
-    std::cerr << "Kesalahan: " << e.what() << "\n";
+    cq::tampilkanGalat(std::string("Kesalahan: ") + e.what());
     return 1;
   }
+  cq::catat("Aplikasi ditutup");
   return 0;
 }

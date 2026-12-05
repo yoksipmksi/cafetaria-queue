@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(cafetaria_queue VERSION 1.0.0 LANGUAGES C CXX)
+project(cafetaria_queue VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,6 +13,10 @@ configure_file(src/config.h.in ${CMAKE_BINARY_DIR}/generated/config.h @ONLY)
 # ON  = tampilkan jendela aplikasi (webview)
 # OFF = hanya server (buka http://127.0.0.1:8080/kasir.html lewat browser)
 option(ENABLE_WEBVIEW "Bangun dengan jendela webview" ON)
+
+# Windows: aplikasi berjalan tanpa jendela terminal (subsistem GUI). Nyalakan untuk debugging:
+#   cmake -S . -B build -DSHOW_CONSOLE=ON
+option(SHOW_CONSOLE "Windows: tampilkan jendela konsol" OFF)
 
 include(FetchContent)
 set(FETCHCONTENT_QUIET OFF)
@@ -68,6 +72,17 @@ target_link_libraries(cafetaria PRIVATE
 if(ENABLE_WEBVIEW)
   target_compile_definitions(cafetaria PRIVATE CQ_USE_WEBVIEW=1)
   target_link_libraries(cafetaria PRIVATE webview::core)
+endif()
+
+# Tanpa jendela terminal di Windows. Hanya untuk build dengan jendela webview;
+# mode server saja (ENABLE_WEBVIEW=OFF) tetap memakai konsol.
+if(WIN32 AND ENABLE_WEBVIEW AND NOT SHOW_CONSOLE)
+  if(MSVC)
+    # Tetap memakai main() sebagai titik masuk
+    target_link_options(cafetaria PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+  else()
+    target_link_options(cafetaria PRIVATE -mwindows)
+  endif()
 endif()
 
 # Salin folder ui/ ke samping file exe pada SETIAP build,

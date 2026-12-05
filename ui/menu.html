@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kelola menu</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Kelola menu</h1>
+    <a class="kembali" href="kasir.html">Kembali ke kasir</a>
+  </header>
+
+  <main class="wide">
+    <p class="galat" id="galat" role="alert" hidden></p>
+
+    <section id="isi" hidden>
+      <h2>Tambah menu</h2>
+      <div class="form-tambah">
+        <label class="field">Nama menu
+          <input class="input" id="nama-baru" maxlength="60" placeholder="Contoh: Nasi Goreng">
+        </label>
+        <label class="field">Harga (Rp)
+          <input class="input" id="harga-baru" type="number" min="0" max="10000000" step="500" inputmode="numeric" placeholder="15000">
+        </label>
+        <button class="btn primary" id="btn-tambah" type="button">Tambah menu</button>
+      </div>
+
+      <h2 id="judul-daftar">Daftar menu</h2>
+      <p class="petunjuk">Menu yang tidak dicentang <em>Tampil</em> disembunyikan dari pelanggan, tapi tidak dihapus.
+        Riwayat pesanan tidak berubah saat menu diubah atau dihapus.</p>
+      <ul class="menu-admin" id="daftar"></ul>
+      <div id="kosong" hidden>
+        <p class="empty">Belum ada menu. Tambahkan lewat form di atas, atau isi dengan menu contoh.</p>
+        <button class="btn" id="btn-contoh" type="button">Isi dengan menu contoh</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dlg-hapus">
+    <h2>Hapus menu?</h2>
+    <p id="dlg-hapus-teks"></p>
+    <form method="dialog">
+      <button class="btn" value="batal">Batal</button>
+      <button class="btn primary" value="ya">Hapus</button>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="js/common.js"></script>
+  <script src="js/menu.js"></script>
+</body>
+</html>

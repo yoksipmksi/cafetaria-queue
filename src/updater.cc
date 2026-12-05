@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "sha256.h"
+#include "util.h"
 
 #if defined(_WIN32)
   #ifndef WIN32_LEAN_AND_MEAN
@@ -202,9 +203,13 @@ struct Updater::Inti {
   std::string urlInstaller, sha256;
 
   void setStatus(const std::string& status, const std::string& pesan = "") {
-    std::lock_guard<std::mutex> kunci(m);
-    st.status = status;
-    st.pesan = pesan;
+    {
+      std::lock_guard<std::mutex> kunci(m);
+      st.status = status;
+      st.pesan = pesan;
+    }
+    if (status.rfind("gagal", 0) == 0 || status == "memasang")
+      catat("pembaruan: " + status + (pesan.empty() ? "" : " - " + pesan));
   }
 
   void loop(int tundaDetik);

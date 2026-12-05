@@ -17,6 +17,12 @@
   #define BuildDir "..\build\Release"
 #endif
 
+; Versi minor Visual C++ Runtime (14.x) yang dibutuhkan program hasil build Anda.
+; 50 = Visual Studio 2026 (14.50). Jika membangun dengan Visual Studio 2022, ganti ke 38.
+#ifndef MinVCMinor
+  #define MinVCMinor 50
+#endif
+
 #define AppName    "Antrean Kafetaria Kampus"
 #define AppExeName "cafetaria.exe"
 #define DataFolder "CafetariaQueue"
@@ -71,7 +77,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "
 [Run]
 #if FileExists(SourcePath + "redist\vc_redist.x64.exe")
 ; shellexec agar Windows bisa meminta izin admin (UAC) khusus untuk langkah ini
-Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Memasang Visual C++ Runtime..."; Flags: shellexec waituntilterminated
+; Hanya dijalankan jika runtime di komputer ini belum ada atau terlalu lama. Menjalankannya
+; saat tidak perlu membuat Windows meminta restart (lihat RestartIfNeededByRun di dokumentasi Inno Setup).
+Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Memasang Visual C++ Runtime..."; Flags: shellexec waituntilterminated; Check: VCRedistDibutuhkan
 #endif
 ; Setelah pembaruan otomatis (installer dijalankan aplikasi dengan /UPDATE=1),
 ; buka lagi aplikasinya. Entri postinstall di bawah dilewati pada mode senyap.
@@ -97,6 +105,17 @@ begin
     VersiTerdaftar(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\' + WebView2Guid) or
     VersiTerdaftar(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2Guid) or
     VersiTerdaftar(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\' + WebView2Guid);
+end;
+
+// True jika Visual C++ Runtime x64 belum terpasang atau versinya lebih rendah dari MinVCMinor.
+function VCRedistDibutuhkan(): Boolean;
+var
+  Mayor, Minor: Cardinal;
+begin
+  Result := True;
+  if RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Major', Mayor) and
+     RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Minor', Minor) then
+    Result := not ((Mayor > 14) or ((Mayor = 14) and (Minor >= {#MinVCMinor})));
 end;
 
 // True jika installer dijalankan oleh fitur pembaruan otomatis (parameter /UPDATE=1).

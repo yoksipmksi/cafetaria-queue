@@ -6,16 +6,21 @@
   const modeKasir = new URLSearchParams(location.search).get('kasir') === '1';
   const jumlah = new Map();     // id menu -> jumlah dipesan
   let menu = [];
+  let tokoBuka = false;
 
   if (modeKasir) {
     $('judul').textContent = 'Tambah pesanan (kasir)';
     $('kembali').hidden = false;
   } else {
-    const lalu = ambilNomor();
-    if (/^\d+$/.test(lalu || '')) {
-      $('link-lalu').textContent = 'nomor ' + lalu;
-      $('link-lalu').href = 'status.html?nomor=' + lalu;
-      $('pesanan-lalu').hidden = false;
+    // Tampilkan tautan pesanan sebelumnya hanya jika masih berjalan.
+    const lalu = ambilPesananTerakhir();
+    if (lalu) {
+      api('/api/pesanan/' + lalu.id).then((p) => {
+        if (p.status === 'selesai') return;
+        $('link-lalu').textContent = 'nomor ' + p.nomor;
+        $('link-lalu').href = 'status.html?id=' + p.id;
+        $('pesanan-lalu').hidden = false;
+      }).catch(() => { /* abaikan */ });
     }
   }
 
@@ -24,24 +29,25 @@
     $('galat').hidden = !pesan;
   }
 
+  function tampilkanInfo(teks, tautan) {
+    const kotak = $('info');
+    if (!teks) { kotak.replaceChildren(); return; }
+    kotak.replaceChildren(h('p', { class: 'notice', role: 'status' }, teks, tautan || null));
+  }
+
   function perbarui() {
     let total = 0, porsi = 0;
     for (const m of menu) {
       const n = jumlah.get(m.id) || 0;
       total += n * m.harga;
       porsi += n;
-      const out = document.getElementById('qty-' + m.id);
-      out.value = n;
-      out.closest('li').classList.toggle('on', n > 0);
+      document.getElementById('qty-' + m.id).value = n;
       document.getElementById('kurang-' + m.id).disabled = n === 0;
-      document.getElementById('tambah-' + m.id).disabled = n >= 20;
+      document.getElementById('tambah-' + m.id).disabled = !tokoBuka || n >= 20;
     }
     $('total').textContent = rupiah(total);
-    $('ringkas').textContent = porsi ? porsi + ' porsi dipilih' : 'Pilih menu dulu';
-    const butuhNama = $('nama').value.trim() === '';
-    if (!porsi) $('ringkas').textContent = 'Pilih menu dulu';
-    else if (butuhNama) $('ringkas').textContent = porsi + ' porsi · isi nama Anda';
-    $('kirim').disabled = porsi === 0 || butuhNama;
+    $('ringkas').textContent = porsi ? porsi + ' porsi dipilih' : 'Belum ada menu dipilih';
+    $('kirim').disabled = !tokoBuka || porsi === 0 || $('nama').value.trim() === '';
   }
 
   function ubah(id, selisih) {
@@ -56,10 +62,9 @@
         h('div', {},
           h('div', { class: 'menu-nama' }, m.nama),
           h('div', { class: 'menu-harga' }, rupiah(m.harga))),
-        h('button', { type: 'button', class: 'add', onclick: () => ubah(m.id, 1) }, 'Tambah'),
         h('div', { class: 'stepper' },
           h('button', { type: 'button', id: 'kurang-' + m.id, 'aria-label': 'Kurangi ' + m.nama,
-                        onclick: () => ubah(m.id, -1) }, '−'),
+                        onclick: () => ubah(m.id, -1) }, '\u2212'),
           h('output', { id: 'qty-' + m.id, 'aria-live': 'polite' }, '0'),
           h('button', { type: 'button', id: 'tambah-' + m.id, 'aria-label': 'Tambah ' + m.nama,
                         onclick: () => ubah(m.id, 1) }, '+')))));
@@ -77,8 +82,8 @@
       if (modeKasir) {
         location.href = 'kasir.html';
       } else {
-        simpanNomor(p.nomor);
-        location.href = 'status.html?nomor=' + p.nomor;
+        simpanPesananTerakhir(p);
+        location.href = 'status.html?id=' + p.id;
       }
     } catch (e) {
       tampilkanGalat(e.message);
@@ -86,14 +91,20 @@
     }
   }
 
-  try { $('nama').value = localStorage.getItem('cafetaria.nama') || ''; } catch (_) {}
-  $('nama').addEventListener('input', () => {
-    try { localStorage.setItem('cafetaria.nama', $('nama').value.trim()); } catch (_) {}
-    perbarui();
-  });
+  $('nama').addEventListener('input', perbarui);
   $('kirim').addEventListener('click', kirim);
 
-  api('/api/menu')
-    .then((data) => { menu = data; gambarMenu(); })
+  Promise.all([api('/api/toko'), api('/api/menu')])
+    .then(([toko, daftar]) => {
+      tokoBuka = toko.buka;
+      menu = daftar;
+      if (!toko.buka) {
+        tampilkanInfo('Toko sedang tutup. Pesanan belum bisa diterima.');
+      } else if (daftar.length === 0) {
+        tampilkanInfo('Menu belum tersedia.',
+          modeKasir ? h('span', {}, ' ', h('a', { href: 'menu.html' }, 'Kelola menu')) : null);
+      }
+      gambarMenu();
+    })
     .catch((e) => tampilkanGalat(e.message + ' Muat ulang halaman ini.'));
 })();

@@ -7,19 +7,112 @@
 namespace cq {
 
 namespace {
-constexpr size_t kMaksNama = 60;       // byte
-constexpr int kMaksJumlah = 20;        // per menu
-constexpr size_t kMaksBaris = 30;      // jenis menu per pesanan
+constexpr size_t kMaksNama = 60;          // byte (nama pelanggan dan nama menu)
+constexpr int kMaksJumlah = 20;           // per menu
+constexpr size_t kMaksBaris = 30;         // jenis menu per pesanan
+constexpr int kMaksHarga = 10'000'000;    // rupiah
+
+std::string periksaNamaMenu(const std::string& mentah) {
+  const std::string nama = trim(mentah);
+  if (nama.empty()) throw KesalahanInput("Nama menu wajib diisi.");
+  if (nama.size() > kMaksNama) throw KesalahanInput("Nama menu terlalu panjang (maksimal 60 karakter).");
+  return nama;
+}
+
+void periksaHarga(int harga) {
+  if (harga < 0 || harga > kMaksHarga)
+    throw KesalahanInput("Harga harus antara Rp0 dan Rp10.000.000.");
+}
 }  // namespace
 
 Layanan::Layanan(Database& db) : db_(db) {
   antrean_.pulihkan(db_.pesananAktif());
+  auto sesi = db_.sesiTerakhir();
+  sesiAktif_ = (sesi && sesi->buka()) ? sesi->id : 0;
 }
+
+// ====================== Toko ======================
+
+StatusToko Layanan::statusTokoTanpaKunci() {
+  StatusToko st;
+  st.buka = sesiAktif_ != 0;
+  st.menunggu = static_cast<int>(antrean_.menunggu().size());
+  st.diproses = static_cast<int>(antrean_.diproses().size());
+  if (st.buka) {
+    st.sesiId = sesiAktif_;
+    if (auto sesi = db_.sesiTerakhir()) st.sejak = sesi->dibuka;
+    st.nomorBerikutnya = db_.nomorBerikutnya(sesiAktif_);
+  }
+  return st;
+}
+
+StatusToko Layanan::statusToko() {
+  std::lock_guard<std::mutex> kunci(mtx_);
+  return statusTokoTanpaKunci();
+}
+
+StatusToko Layanan::bukaToko() {
+  std::lock_guard<std::mutex> kunci(mtx_);
+  if (sesiAktif_ != 0) throw KonflikKeadaan("Toko sudah buka.");
+  sesiAktif_ = db_.bukaSesi();
+  return statusTokoTanpaKunci();
+}
+
+StatusToko Layanan::tutupToko() {
+  std::lock_guard<std::mutex> kunci(mtx_);
+  if (sesiAktif_ == 0) throw KonflikKeadaan("Toko sudah tutup.");
+  const size_t sisa = antrean_.menunggu().size() + antrean_.diproses().size();
+  if (sisa > 0)
+    throw KonflikKeadaan("Masih ada " + std::to_string(sisa) +
+                         " pesanan yang belum selesai. Selesaikan dulu sebelum menutup toko.");
+  db_.tutupSesi(sesiAktif_);
+  sesiAktif_ = 0;
+  return statusTokoTanpaKunci();
+}
+
+// ====================== Menu ======================
 
 std::vector<MenuItem> Layanan::menu() {
   std::lock_guard<std::mutex> kunci(mtx_);
-  return db_.semuaMenu();
+  return db_.semuaMenu(true);
 }
+
+std::vector<MenuItem> Layanan::semuaMenu() {
+  std::lock_guard<std::mutex> kunci(mtx_);
+  return db_.semuaMenu(false);
+}
+
+MenuItem Layanan::tambahMenu(const std::string& namaMentah, int harga) {
+  const std::string nama = periksaNamaMenu(namaMentah);
+  periksaHarga(harga);
+  std::lock_guard<std::mutex> kunci(mtx_);
+  if (db_.namaMenuAda(nama, 0)) throw KesalahanInput("Menu dengan nama itu sudah ada.");
+  const int id = db_.tambahMenu(nama, harga);
+  return *db_.cariMenu(id);
+}
+
+MenuItem Layanan::ubahMenu(int id, const std::string& namaMentah, int harga, bool aktif) {
+  const std::string nama = periksaNamaMenu(namaMentah);
+  periksaHarga(harga);
+  std::lock_guard<std::mutex> kunci(mtx_);
+  if (!db_.cariMenu(id)) throw TidakDitemukan("Menu tidak ditemukan.");
+  if (db_.namaMenuAda(nama, id)) throw KesalahanInput("Menu dengan nama itu sudah ada.");
+  db_.ubahMenu(id, nama, harga, aktif);
+  return *db_.cariMenu(id);
+}
+
+void Layanan::hapusMenu(int id) {
+  std::lock_guard<std::mutex> kunci(mtx_);
+  if (!db_.hapusMenu(id)) throw TidakDitemukan("Menu tidak ditemukan.");
+}
+
+int Layanan::isiMenuContoh() {
+  std::lock_guard<std::mutex> kunci(mtx_);
+  if (db_.jumlahMenu() > 0) throw KonflikKeadaan("Menu contoh hanya bisa diisi saat menu masih kosong.");
+  return db_.isiMenuContoh();
+}
+
+// ====================== Pesanan ======================
 
 Pesanan Layanan::tambahPesanan(const std::string& namaMentah,
                                const std::vector<PilihanItem>& pilihan) {
@@ -38,6 +131,7 @@ Pesanan Layanan::tambahPesanan(const std::string& namaMentah,
   if (gabung.size() > kMaksBaris) throw KesalahanInput("Terlalu banyak jenis menu.");
 
   std::lock_guard<std::mutex> kunci(mtx_);
+  if (sesiAktif_ == 0) throw KonflikKeadaan("Toko sedang tutup. Pesanan belum bisa diterima.");
 
   Pesanan pesanan;
   pesanan.nama = nama;
@@ -50,33 +144,34 @@ Pesanan Layanan::tambahPesanan(const std::string& namaMentah,
     pesanan.total += jumlah * m->harga;
   }
 
-  pesanan.nomor = db_.simpanPesanan(pesanan);        // simpan permanen
-  auto tersimpan = db_.cariPesanan(pesanan.nomor);   // ambil waktu_masuk dari DB
+  const PesananBaru baru = db_.simpanPesanan(pesanan, sesiAktif_);   // simpan permanen
+  auto tersimpan = db_.cariPesanan(baru.id);                         // lengkap dengan waktu_masuk
   if (tersimpan) pesanan = *tersimpan;
-  antrean_.masuk(pesanan);                           // ENQUEUE di memori
+  else { pesanan.id = baru.id; pesanan.nomor = baru.nomor; pesanan.sesiId = sesiAktif_; }
+  antrean_.masuk(pesanan);                                           // ENQUEUE di memori
   return pesanan;
 }
 
 std::optional<Pesanan> Layanan::prosesBerikutnya() {
   std::lock_guard<std::mutex> kunci(mtx_);
   auto p = antrean_.prosesBerikutnya();              // DEQUEUE di memori
-  if (p) db_.ubahStatus(p->nomor, Status::Diproses);
+  if (p) db_.ubahStatus(p->id, Status::Diproses);
   return p;
 }
 
-std::optional<Pesanan> Layanan::selesaikan(int nomor) {
+std::optional<Pesanan> Layanan::selesaikan(int id) {
   std::lock_guard<std::mutex> kunci(mtx_);
-  auto p = antrean_.selesaikan(nomor);
+  auto p = antrean_.selesaikan(id);
   if (!p) return std::nullopt;
-  db_.ubahStatus(nomor, Status::Selesai);
-  auto terbaru = db_.cariPesanan(nomor);             // lengkap dengan waktu_selesai
+  db_.ubahStatus(id, Status::Selesai);
+  auto terbaru = db_.cariPesanan(id);                // lengkap dengan waktu_selesai
   return terbaru ? terbaru : p;
 }
 
-std::optional<StatusPesanan> Layanan::status(int nomor) {
+std::optional<StatusPesanan> Layanan::status(int id) {
   std::lock_guard<std::mutex> kunci(mtx_);
-  if (auto p = antrean_.cari(nomor)) return StatusPesanan{*p, antrean_.didepan(nomor)};
-  if (auto p = db_.cariPesanan(nomor)) return StatusPesanan{*p, -1};  // sudah selesai
+  if (auto p = antrean_.cari(id)) return StatusPesanan{*p, antrean_.didepan(id)};
+  if (auto p = db_.cariPesanan(id)) return StatusPesanan{*p, -1};  // sudah selesai
   return std::nullopt;
 }
 

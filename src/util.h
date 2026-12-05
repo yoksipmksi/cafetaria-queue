@@ -23,4 +23,16 @@ std::vector<std::string> alamatLokal();
 // Buang spasi di awal/akhir.
 std::string trim(const std::string& s);
 
+// Catatan (log) ke aplikasi.log di folder data. Aman dipakai dari banyak thread.
+// Berguna karena aplikasi Windows tidak punya jendela konsol. Berkas > 1 MB dirotasi.
+void aturFileLog(const fs::path& berkas);
+void catat(const std::string& baris);
+
+// Tampilkan galat fatal: kotak pesan di Windows (tanpa konsol), plus ke stderr dan log.
+void tampilkanGalat(const std::string& pesan);
+
+// Windows: aplikasi berjenis GUI tidak punya konsol. Jika dijalankan dari terminal tanpa
+// pengalihan output, sambungkan ke konsol induk agar --help/--version tampil. (No-op di OS lain.)
+void sambungkanKonsolInduk();
+
 }  // namespace cq

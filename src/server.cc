@@ -17,7 +17,8 @@ json keJson(const Pesanan& p) {
   json item = json::array();
   for (const auto& i : p.item)
     item.push_back({{"menu", i.menu}, {"jumlah", i.jumlah}, {"harga", i.harga}});
-  return {{"nomor", p.nomor},
+  return {{"id", p.id},            // dipakai di alamat/API
+          {"nomor", p.nomor},      // nomor antrean yang dilihat pelanggan
           {"nama", p.nama},
           {"item", item},
           {"total", p.total},
@@ -30,6 +31,18 @@ json keJson(const std::vector<Pesanan>& daftar) {
   json arr = json::array();
   for (const auto& p : daftar) arr.push_back(keJson(p));
   return arr;
+}
+
+json keJson(const MenuItem& m) {
+  return {{"id", m.id}, {"nama", m.nama}, {"harga", m.harga}, {"aktif", m.aktif}};
+}
+
+json keJson(const StatusToko& t) {
+  return {{"buka", t.buka},
+          {"sejak", t.sejak},
+          {"nomor_berikutnya", t.nomorBerikutnya},
+          {"menunggu", t.menunggu},
+          {"diproses", t.diproses}};
 }
 
 json keJson(const StatusUpdate& u) {
@@ -52,6 +65,20 @@ void kirimError(httplib::Response& res, int kode, const std::string& pesan) {
   kirim(res, kode, {{"error", pesan}});
 }
 
+// Menjalankan aksi dan menerjemahkan exception layanan menjadi kode HTTP.
+template <typename F>
+void jalankan(httplib::Response& res, F&& aksi) {
+  try {
+    aksi();
+  } catch (const KesalahanInput& e) {
+    kirimError(res, 400, e.what());
+  } catch (const TidakDitemukan& e) {
+    kirimError(res, 404, e.what());
+  } catch (const KonflikKeadaan& e) {
+    kirimError(res, 409, e.what());
+  }
+}
+
 // Hanya komputer kasir (yang menjalankan aplikasi) yang dianggap "lokal".
 bool dariKasir(const httplib::Request& req) {
   return req.remote_addr == "127.0.0.1" || req.remote_addr == "::1";
@@ -63,9 +90,29 @@ bool wajibKasir(const httplib::Request& req, httplib::Response& res) {
   return false;
 }
 
-std::optional<int> bacaNomor(const std::string& s) {
+std::optional<int> bacaId(const std::string& s) {
   if (s.empty() || s.size() > 9) return std::nullopt;
   return std::stoi(s);   // sudah dijamin hanya digit oleh pola rute
+}
+
+// Membaca isi menu dari JSON: {"nama": teks, "harga": bilangan bulat, "aktif": true/false}
+bool bacaMenu(const std::string& isi, std::string& nama, int& harga, bool& aktif, bool wajibAktif) {
+  json b = json::parse(isi, nullptr, false);
+  if (b.is_discarded() || !b.is_object()) return false;
+  if (!b.contains("nama") || !b["nama"].is_string()) return false;
+  if (!b.contains("harga") || !b["harga"].is_number_integer()) return false;
+  const long long h = b["harga"].get<long long>();
+  if (h < -2'000'000'000LL || h > 2'000'000'000LL) return false;   // rentang harga diperiksa lagi oleh layanan
+  nama = b["nama"].get<std::string>();
+  harga = static_cast<int>(h);
+  aktif = true;
+  if (b.contains("aktif")) {
+    if (!b["aktif"].is_boolean()) return false;
+    aktif = b["aktif"].get<bool>();
+  } else if (wajibAktif) {
+    return false;
+  }
+  return true;
 }
 
 }  // namespace
@@ -94,6 +141,7 @@ void Server::Impl::daftarkanRute() {
         try { if (ep) std::rethrow_exception(ep); }
         catch (const std::exception& e) { pesan += std::string(" (") + e.what() + ")"; }
         catch (...) {}
+        catat("Kesalahan server: " + pesan);
         kirimError(res, 500, pesan);
       });
 
@@ -103,6 +151,10 @@ void Server::Impl::daftarkanRute() {
   });
 
   // ---- Untuk semua ----
+  svr.Get("/api/toko", [this](const httplib::Request&, httplib::Response& res) {
+    kirim(res, 200, keJson(layanan.statusToko()));
+  });
+
   svr.Get("/api/menu", [this](const httplib::Request&, httplib::Response& res) {
     json arr = json::array();
     for (const auto& m : layanan.menu())
@@ -124,24 +176,41 @@ void Server::Impl::daftarkanRute() {
       pilihan.push_back({it["menu_id"].get<int>(), it["jumlah"].get<int>()});
     }
 
-    try {
+    jalankan(res, [&] {
       Pesanan p = layanan.tambahPesanan(body["nama"].get<std::string>(), pilihan);
       kirim(res, 201, keJson(p));
-    } catch (const KesalahanInput& e) {
-      kirimError(res, 400, e.what());
-    }
+    });
   });
 
   svr.Get(R"(/api/pesanan/(\d+))", [this](const httplib::Request& req, httplib::Response& res) {
-    auto nomor = bacaNomor(req.matches[1]);
-    auto st = nomor ? layanan.status(*nomor) : std::nullopt;
+    auto id = bacaId(req.matches[1]);
+    auto st = id ? layanan.status(*id) : std::nullopt;
     if (!st) return kirimError(res, 404, "Pesanan tidak ditemukan.");
     json j = keJson(st->pesanan);
     j["didepan"] = st->didepan;
     kirim(res, 200, j);
   });
 
-  // ---- Khusus kasir (127.0.0.1) ----
+  // ---- Khusus kasir (127.0.0.1): toko ----
+  svr.Post("/api/toko/buka", [this](const httplib::Request& req, httplib::Response& res) {
+    if (!wajibKasir(req, res)) return;
+    jalankan(res, [&] {
+      auto t = layanan.bukaToko();
+      catat("Toko dibuka (sesi " + std::to_string(t.sesiId) + ")");
+      kirim(res, 200, keJson(t));
+    });
+  });
+
+  svr.Post("/api/toko/tutup", [this](const httplib::Request& req, httplib::Response& res) {
+    if (!wajibKasir(req, res)) return;
+    jalankan(res, [&] {
+      auto t = layanan.tutupToko();
+      catat("Toko ditutup");
+      kirim(res, 200, keJson(t));
+    });
+  });
+
+  // ---- Khusus kasir: antrean ----
   svr.Get("/api/antrean", [this](const httplib::Request& req, httplib::Response& res) {
     if (!wajibKasir(req, res)) return;
     auto r = layanan.antrean();
@@ -162,13 +231,50 @@ void Server::Impl::daftarkanRute() {
 
   svr.Post(R"(/api/selesai/(\d+))", [this](const httplib::Request& req, httplib::Response& res) {
     if (!wajibKasir(req, res)) return;
-    auto nomor = bacaNomor(req.matches[1]);
-    auto p = nomor ? layanan.selesaikan(*nomor) : std::nullopt;
+    auto id = bacaId(req.matches[1]);
+    auto p = id ? layanan.selesaikan(*id) : std::nullopt;
     if (!p) return kirimError(res, 404, "Pesanan itu tidak sedang diproses.");
     kirim(res, 200, keJson(*p));
   });
 
-  // ---- Pembaruan aplikasi (khusus kasir) ----
+  // ---- Khusus kasir: kelola menu ----
+  svr.Get("/api/menu/semua", [this](const httplib::Request& req, httplib::Response& res) {
+    if (!wajibKasir(req, res)) return;
+    json arr = json::array();
+    for (const auto& m : layanan.semuaMenu()) arr.push_back(keJson(m));
+    kirim(res, 200, arr);
+  });
+
+  svr.Post("/api/menu", [this](const httplib::Request& req, httplib::Response& res) {
+    if (!wajibKasir(req, res)) return;
+    std::string nama; int harga = 0; bool aktif = true;
+    if (!bacaMenu(req.body, nama, harga, aktif, false))
+      return kirimError(res, 400, "Format menu tidak valid.");
+    jalankan(res, [&] { kirim(res, 201, keJson(layanan.tambahMenu(nama, harga))); });
+  });
+
+  svr.Post("/api/menu/contoh", [this](const httplib::Request& req, httplib::Response& res) {
+    if (!wajibKasir(req, res)) return;
+    jalankan(res, [&] { kirim(res, 201, {{"ditambahkan", layanan.isiMenuContoh()}}); });
+  });
+
+  svr.Put(R"(/api/menu/(\d+))", [this](const httplib::Request& req, httplib::Response& res) {
+    if (!wajibKasir(req, res)) return;
+    auto id = bacaId(req.matches[1]);
+    std::string nama; int harga = 0; bool aktif = true;
+    if (!id || !bacaMenu(req.body, nama, harga, aktif, true))
+      return kirimError(res, 400, "Format menu tidak valid.");
+    jalankan(res, [&] { kirim(res, 200, keJson(layanan.ubahMenu(*id, nama, harga, aktif))); });
+  });
+
+  svr.Delete(R"(/api/menu/(\d+))", [this](const httplib::Request& req, httplib::Response& res) {
+    if (!wajibKasir(req, res)) return;
+    auto id = bacaId(req.matches[1]);
+    if (!id) return kirimError(res, 404, "Menu tidak ditemukan.");
+    jalankan(res, [&] { layanan.hapusMenu(*id); kirim(res, 200, {{"dihapus", *id}}); });
+  });
+
+  // ---- Khusus kasir: pembaruan aplikasi ----
   svr.Get("/api/update", [this](const httplib::Request& req, httplib::Response& res) {
     if (!wajibKasir(req, res)) return;
     kirim(res, 200, keJson(updater.status()));

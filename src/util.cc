@@ -1,6 +1,16 @@
 #include "util.h"
 
+#include <cstdio>
+#include <cstdio>
 #include <cstdlib>
+#include <ctime>
+#include <fstream>
+#include <iostream>
+#include <mutex>
+#include <ctime>
+#include <fstream>
+#include <iostream>
+#include <mutex>
 
 #if defined(_WIN32)
   #ifndef WIN32_LEAN_AND_MEAN
@@ -118,6 +128,69 @@ std::vector<std::string> alamatLokal() {
   }
 #endif
   return hasil;
+}
+
+namespace {
+std::mutex gLogMtx;
+fs::path gLogBerkas;
+}  // namespace
+
+void aturFileLog(const fs::path& berkas) {
+  std::lock_guard<std::mutex> kunci(gLogMtx);
+  gLogBerkas = berkas;
+  // Jaga ukuran: log lama (> 1 MB) dipindah jadi .1 dan menimpa yang sebelumnya.
+  std::error_code ec;
+  if (fs::exists(berkas, ec) && fs::file_size(berkas, ec) > 1024 * 1024) {
+    fs::path lama = berkas;
+    lama += ".1";
+    fs::remove(lama, ec);
+    fs::rename(berkas, lama, ec);
+  }
+}
+
+void catat(const std::string& baris) {
+  std::lock_guard<std::mutex> kunci(gLogMtx);
+  if (gLogBerkas.empty()) return;
+  std::ofstream out(gLogBerkas, std::ios::app);
+  if (!out) return;
+  const std::time_t t = std::time(nullptr);
+  std::tm tm{};
+#if defined(_WIN32)
+  localtime_s(&tm, &t);
+#else
+  localtime_r(&t, &tm);
+#endif
+  char waktu[32];
+  std::strftime(waktu, sizeof(waktu), "%Y-%m-%d %H:%M:%S", &tm);
+  out << "[" << waktu << "] " << baris << "\n";
+}
+
+void sambungkanKonsolInduk() {
+#if defined(_WIN32)
+  HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+  if (out != nullptr && out != INVALID_HANDLE_VALUE) return;   // sudah ada konsol / output dialihkan
+  if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+  #if defined(_MSC_VER)
+    FILE* f = nullptr;
+    freopen_s(&f, "CONOUT$", "w", stdout);
+    freopen_s(&f, "CONOUT$", "w", stderr);
+  #else
+    std::freopen("CONOUT$", "w", stdout);
+    std::freopen("CONOUT$", "w", stderr);
+  #endif
+  }
+#endif
+}
+
+void tampilkanGalat(const std::string& pesan) {
+  catat("GALAT: " + pesan);
+  std::cerr << pesan << "\n";
+#if defined(_WIN32)
+  int n = MultiByteToWideChar(CP_UTF8, 0, pesan.data(), static_cast<int>(pesan.size()), nullptr, 0);
+  std::wstring w(static_cast<size_t>(n), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, pesan.data(), static_cast<int>(pesan.size()), w.data(), n);
+  MessageBoxW(nullptr, w.c_str(), L"Antrean Kafetaria", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+#endif
 }
 
 std::string trim(const std::string& s) {
