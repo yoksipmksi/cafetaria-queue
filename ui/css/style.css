@@ -120,10 +120,12 @@ body.ciut .nav-item:hover::after, body.ciut .nav-item:focus-visible::after { con
 /* Halaman pelanggan */
 .narrow { max-width: 560px; margin: 0 auto; padding: 20px 16px 150px; }
 .narrow h2 { font-size: 1.05rem; margin: 26px 0 10px; }
+body.admin .topbar { display: none; }
 body.admin .narrow { padding: 0 0 150px; margin: 0; max-width: 640px; }
 .last-order { margin: 0 0 14px; padding: 12px 14px; background: var(--diproses-bg); border-radius: 12px; }
 .menu-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .menu-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; min-height: 68px; background: var(--surface); border: 2px solid transparent; border-radius: var(--r); box-shadow: 0 1px 0 var(--line); }
+.menu-list li { position: relative; }
 .menu-list li.on { border-color: var(--pine); background: var(--pine-soft); }
 .menu-nama { font-weight: 700; } .menu-harga { color: var(--muted); font-size: .95rem; font-variant-numeric: tabular-nums; }
 .menu-list li.on .menu-harga { color: var(--pine-dark); }
@@ -192,3 +194,22 @@ dialog form { margin-top: 18px; display: flex; justify-content: flex-end; gap: 8
   body.s-selesai .ticket { animation: selesai .5s ease-out; } @keyframes selesai { from { transform: scale(.94); } }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Halaman pesan: kartu menu */
+.pesan label.field { max-width: 520px; padding: 14px 16px; background: var(--surface); border-radius: var(--r); }
+.menu-sub, .qty-badge { display: none; }
+.menu-list li.on .menu-sub { display: block; margin-top: 2px; color: var(--pine-dark); font-weight: 700; font-size: .95rem; font-variant-numeric: tabular-nums; }
+@media (min-width: 900px) {
+  .narrow.pesan { max-width: 960px; }
+  body.admin .narrow.pesan { max-width: none; }
+  .menu-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .menu-list li { flex-direction: column; align-items: stretch; justify-content: space-between; gap: 16px; min-height: 156px; padding: 16px; transition: border-color .15s, background .15s; }
+  .menu-list li:hover:not(.on) { border-color: #9fc9c0; }
+  .menu-nama { font-size: 1.08rem; padding-right: 48px; }
+  .menu-list li.on .qty-badge { display: inline-flex; position: absolute; top: 12px; right: 12px; min-width: 38px; height: 30px; padding: 0 10px; align-items: center; justify-content: center; border-radius: 999px; background: var(--pine); color: #fff; font-weight: 800; font-size: .95rem; }
+  .add { width: 100%; }
+  .stepper { justify-content: space-between; }
+  .stepper output { flex: 1; font-size: 1.3rem; }
+  .cart-inner, body.admin .cart-inner { max-width: 960px; }
+  body.admin .cart-inner { max-width: none; padding-inline: 4px; }
+}

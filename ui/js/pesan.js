@@ -45,6 +45,8 @@
       out.value = n;
       out.closest('li').classList.toggle('on', n > 0);
       document.getElementById('baru-' + m.id).disabled = !tokoBuka;
+      document.getElementById('badge-' + m.id).textContent = n + '×';
+      document.getElementById('sub-' + m.id).textContent = rupiah(n * m.harga);
       document.getElementById('kurang-' + m.id).disabled = n === 0;
       document.getElementById('tambah-' + m.id).disabled = !tokoBuka || n >= 20;
     }
@@ -66,7 +68,9 @@
       h('li', {},
         h('div', {},
           h('div', { class: 'menu-nama' }, m.nama),
-          h('div', { class: 'menu-harga' }, rupiah(m.harga))),
+          h('div', { class: 'menu-harga' }, rupiah(m.harga)),
+          h('div', { class: 'menu-sub', id: 'sub-' + m.id })),
+        h('span', { class: 'qty-badge', id: 'badge-' + m.id, 'aria-hidden': 'true' }),
         h('button', { type: 'button', id: 'baru-' + m.id, class: 'add', onclick: () => ubah(m.id, 1) }, 'Tambah'),
         h('div', { class: 'stepper' },
           h('button', { type: 'button', id: 'kurang-' + m.id, 'aria-label': 'Kurangi ' + m.nama,
