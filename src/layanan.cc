@@ -1,5 +1,6 @@
 #include "layanan.h"
 
+#include <algorithm>
 #include <map>
 
 #include "util.h"
@@ -161,6 +162,13 @@ std::optional<Pesanan> Layanan::prosesBerikutnya() {
 
 std::optional<Pesanan> Layanan::selesaikan(int id) {
   std::lock_guard<std::mutex> kunci(mtx_);
+  const auto& sedangDiproses = antrean_.diproses();
+  const bool adaDiProses = std::any_of(sedangDiproses.begin(), sedangDiproses.end(),
+                                       [id](const Pesanan& x) { return x.id == id; });
+  if (!adaDiProses) return std::nullopt;                      // -> 404
+  if (sedangDiproses.front().id != id)                        // bukan yang pertama diproses
+    throw KonflikKeadaan("Selesaikan pesanan nomor " + std::to_string(sedangDiproses.front().nomor) +
+                         " lebih dulu. Pesanan diselesaikan sesuai urutan diproses.");
   auto p = antrean_.selesaikan(id);
   if (!p) return std::nullopt;
   db_.ubahStatus(id, Status::Selesai);
@@ -179,7 +187,7 @@ RingkasanAntrean Layanan::antrean() {
   std::lock_guard<std::mutex> kunci(mtx_);
   RingkasanAntrean r;
   r.menunggu.assign(antrean_.menunggu().begin(), antrean_.menunggu().end());
-  r.diproses = antrean_.diproses();
+  r.diproses.assign(antrean_.diproses().begin(), antrean_.diproses().end());
   return r;
 }
 

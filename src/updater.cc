@@ -129,9 +129,12 @@ static int jalankanProses(const std::vector<std::string>& argv) {
 }
 
 // Jalankan installer senyap dan lepaskan dari aplikasi ini.
-static bool luncurkanInstaller(const fs::path& installer, std::string& galat) {
+// /NORESTART: jangan pernah me-restart komputer secara diam-diam.
+// /LOG: catatan pemasangan, untuk memeriksa jika pembaruan gagal tanpa pesan.
+static bool luncurkanInstaller(const fs::path& installer, const fs::path& berkasLog, std::string& galat) {
   std::wstring cmd = kutip(installer.wstring()) +
-                     L" /SILENT /NOCANCEL /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /UPDATE=1";
+                     L" /SILENT /NOCANCEL /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NORESTART /UPDATE=1 /LOG=" +
+                     kutip(berkasLog.wstring());
   STARTUPINFOW si{};
   si.cb = sizeof(si);
   PROCESS_INFORMATION pi{};
@@ -364,13 +367,21 @@ void Updater::Inti::pasangSekarang() {
 
   setStatus("memasang");
 #if defined(_WIN32)
-  if (!luncurkanInstaller(tujuan, galat)) {
+  const fs::path logInstaller = konfig.folderUnduh / "setup.log";
+  catat("Pembaruan: menjalankan installer " + tujuan.u8string() + " (log: " + logInstaller.u8string() + ")");
+  if (!luncurkanInstaller(tujuan, logInstaller, galat)) {
     setStatus("gagal_pasang", galat);
     return;
   }
-  // Beri waktu installer mulai berjalan sebelum aplikasi ini menutup diri.
-  std::this_thread::sleep_for(std::chrono::seconds(2));
+  // Jeda singkat agar installer sempat mulai, lalu tutup aplikasi ini supaya berkasnya bisa diganti.
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
   if (konfig.keluarAplikasi) konfig.keluarAplikasi();
+  // Jaring pengaman: jika proses ini masih hidup 15 detik kemudian, penutupan gagal.
+  // Beri tahu kasir agar menutup manual (installer sudah berjalan dan menunggu).
+  std::this_thread::sleep_for(std::chrono::seconds(15));
+  setStatus("memasang",
+            "Aplikasi belum menutup sendiri. Tutup aplikasi ini secara manual agar pembaruan bisa selesai "
+            "(installer sudah berjalan).");
 #else
   setStatus("gagal_pasang",
             "Pemasangan otomatis hanya untuk Windows. Berkas sudah terunduh dan terverifikasi: " +

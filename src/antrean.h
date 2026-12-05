@@ -18,6 +18,8 @@ class Antrean {
   std::optional<Pesanan> prosesBerikutnya();
 
   // Pesanan yang sedang diproses selesai -> keluar dari daftar.
+  // Daftar "diproses" juga FIFO: hanya pesanan yang PERTAMA diproses yang boleh diselesaikan.
+  // Untuk ID lain (atau daftar kosong) hasilnya nullopt dan tidak ada yang berubah.
   std::optional<Pesanan> selesaikan(int id);
 
   // Cari pesanan yang masih aktif (menunggu / diproses).
@@ -27,14 +29,14 @@ class Antrean {
   int didepan(int id) const;
 
   const std::deque<Pesanan>& menunggu() const { return menunggu_; }
-  const std::vector<Pesanan>& diproses() const { return diproses_; }
+  const std::deque<Pesanan>& diproses() const { return diproses_; }
 
   // Dipakai saat aplikasi dibuka: isi ulang dari database (urut ID = urutan masuk).
   void pulihkan(const std::vector<Pesanan>& aktif);
 
  private:
   std::deque<Pesanan> menunggu_;    // FIFO: depan = giliran berikutnya
-  std::vector<Pesanan> diproses_;   // sedang dikerjakan petugas
+  std::deque<Pesanan> diproses_;    // sedang dikerjakan petugas; depan = harus selesai lebih dulu
 };
 
 }  // namespace cq

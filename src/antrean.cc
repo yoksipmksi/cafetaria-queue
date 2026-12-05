@@ -19,11 +19,10 @@ std::optional<Pesanan> Antrean::prosesBerikutnya() {
 }
 
 std::optional<Pesanan> Antrean::selesaikan(int id) {
-  auto it = std::find_if(diproses_.begin(), diproses_.end(),
-                         [id](const Pesanan& p) { return p.id == id; });
-  if (it == diproses_.end()) return std::nullopt;
-  Pesanan p = *it;
-  diproses_.erase(it);
+  // Hanya yang paling depan di daftar diproses (yang pertama diproses) yang boleh selesai.
+  if (diproses_.empty() || diproses_.front().id != id) return std::nullopt;
+  Pesanan p = std::move(diproses_.front());
+  diproses_.pop_front();
   p.status = Status::Selesai;
   return p;
 }

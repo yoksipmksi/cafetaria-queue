@@ -100,9 +100,11 @@ body.ciut .nav-item:hover::after, body.ciut .nav-item:focus-visible::after { con
 .row-name { font-weight: 700; overflow-wrap: anywhere; }
 .row-items { color: var(--muted); font-size: .95rem; overflow-wrap: anywhere; }
 .row-meta { display: flex; gap: 12px; margin-top: 2px; font-size: .9rem; }
-.row-meta .row-time { color: var(--muted); } .row-meta .late { color: var(--late); font-weight: 700; }
-.tag { margin-left: 8px; padding: 1px 8px; border-radius: 6px; background: var(--pine); color: #fff; font-size: .8rem; font-weight: 600; vertical-align: middle; }
+.row-meta .row-time { color: var(--muted); white-space: nowrap; } .row-meta .late { color: var(--late); font-weight: 700; }
+.tag { display: inline-block; white-space: nowrap; margin-left: 8px; padding: 1px 8px; border-radius: 6px; background: var(--pine); color: #fff; font-size: .8rem; font-weight: 600; vertical-align: middle; }
 .empty { padding: 24px 4px; color: var(--muted); }
+.catatan-kolom { margin: -2px 0 6px; color: var(--muted); font-size: .9rem; }
+.btn.small:disabled[title] { cursor: not-allowed; }
 
 /* Kelola menu */
 .wide { max-width: 980px; }

@@ -232,9 +232,11 @@ void Server::Impl::daftarkanRute() {
   svr.Post(R"(/api/selesai/(\d+))", [this](const httplib::Request& req, httplib::Response& res) {
     if (!wajibKasir(req, res)) return;
     auto id = bacaId(req.matches[1]);
-    auto p = id ? layanan.selesaikan(*id) : std::nullopt;
-    if (!p) return kirimError(res, 404, "Pesanan itu tidak sedang diproses.");
-    kirim(res, 200, keJson(*p));
+    jalankan(res, [&] {
+      auto p = id ? layanan.selesaikan(*id) : std::nullopt;
+      if (!p) return kirimError(res, 404, "Pesanan itu tidak sedang diproses.");
+      kirim(res, 200, keJson(*p));
+    });
   });
 
   // ---- Khusus kasir: kelola menu ----

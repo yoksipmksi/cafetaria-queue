@@ -14,6 +14,7 @@ Pelanggan bisa memesan lewat HP selama satu jaringan Wi-Fi dengan komputer kasir
 - Pesanan masuk mendapat nomor antrean otomatis.
 - Kasir melihat tiga daftar: **menunggu**, **sedang diproses**, dan **selesai terakhir**.
 - Pesanan diproses berdasarkan urutan masuk (**FIFO**), dengan tombol *Proses berikutnya*.
+- Pesanan juga **diselesaikan sesuai urutan diproses**: hanya yang pertama diproses yang tombol *Selesai*-nya aktif.
 - Pelanggan memesan dari HP dan memantau status pesanannya sendiri
   (menunggu, sedang disiapkan, selesai, plus jumlah pesanan di depannya).
 - Kasir juga bisa menambah pesanan langsung (pelanggan yang datang ke konter).
@@ -76,7 +77,7 @@ cafetaria-queue/
 | Tambah pesanan (enqueue) | `Antrean::masuk()` memakai `push_back` pada `std::deque` |
 | Proses pesanan (dequeue) | `Antrean::prosesBerikutnya()` memakai `front` dan `pop_front` |
 | Tampilkan antrean | `GET /api/antrean`, ditampilkan `kasir.js` |
-| Pesanan selesai dihapus dari antrean | `Antrean::selesaikan()` |
+| Pesanan selesai dihapus dari antrean | `Antrean::selesaikan()`; daftar `diproses_` juga `std::deque` dan hanya `front()` yang boleh selesai |
 | Nomor antrean otomatis | kolom `no_antrean`, dihitung per sesi toko (mulai dari 1 tiap toko dibuka) |
 | Keluar dari program | tutup jendela (server berhenti otomatis) |
 
@@ -280,6 +281,10 @@ Alamat `http://` hanya diterima untuk `127.0.0.1` dan `localhost`.
   *code signing* pada installer.
 - Pada Windows, `curl` dipanggil dengan `--ssl-no-revoke` karena pengecekan pencabutan
   sertifikat sering gagal di jaringan kampus atau proxy.
+- Installer dijalankan dengan `/SILENT /NORESTART` dan `/LOG`. Jika pembaruan gagal tanpa pesan, baca
+  `%TEMP%\CafetariaQueue-update\setup.log` dan `%APPDATA%\CafetariaQueue\aplikasi.log`.
+- Setelah installer berjalan, aplikasi menutup jendelanya lewat `dispatch()` (di Windows `terminate()` dari thread
+  lain tidak berefek). Jika aplikasi masih hidup 15 detik kemudian, banner meminta kasir menutupnya manual.
 - Thread pembaruan menangkap semua exception, jadi manifest rusak tidak akan menjatuhkan
   aplikasi kasir.
 
@@ -296,7 +301,8 @@ Alamat `http://` hanya diterima untuk `127.0.0.1` dan `localhost`.
 6. Pelanggan mengisi nama, memilih menu, lalu *Kirim pesanan*. Mereka mendapat
    nomor antrean dan halaman status yang diperbarui otomatis tiap 3 detik.
 7. Kasir menekan **Proses berikutnya** untuk mengambil pesanan terdepan, lalu
-   **Selesai** setelah makanan diserahkan.
+   **Selesai** setelah makanan diserahkan. Tombol *Selesai* hanya aktif pada pesanan yang paling awal diproses;
+   pesanan lain menunggu gilirannya (tertulis "Setelah #N"), walau makanannya sudah siap lebih dulu.
 8. Akhir hari: klik **Tutup toko** (hanya bisa jika semua pesanan sudah selesai). Saat toko dibuka lagi,
    nomor antrean kembali mulai dari 1.
 
@@ -321,7 +327,7 @@ Semua respons berupa JSON. Endpoint bertanda *kasir* hanya diterima dari `127.0.
 | `GET /api/antrean` | kasir | daftar `menunggu` dan `diproses` |
 | `GET /api/riwayat` | kasir | 15 pesanan selesai terakhir |
 | `POST /api/proses` | kasir | ambil pesanan terdepan (dequeue), status jadi `diproses` |
-| `POST /api/selesai/<id>` | kasir | tandai selesai |
+| `POST /api/selesai/<id>` | kasir | tandai selesai. 409 jika bukan pesanan yang paling awal diproses; 404 jika tidak sedang diproses |
 | `POST /api/toko/buka` | kasir | buka toko (sesi baru, nomor mulai dari 1) |
 | `POST /api/toko/tutup` | kasir | tutup toko; ditolak (409) jika masih ada pesanan belum selesai |
 | `GET /api/menu/semua` | kasir | semua menu termasuk yang disembunyikan |
@@ -383,7 +389,7 @@ alur lengkap di browser (pesan dari layar HP, proses di kasir), pemulihan data, 
 rusak, checksum salah, server mati, dan URL tidak aman), dan penutupan jendela dari thread lain.
 Seluruh kode juga berhasil dikompilasi untuk Windows (MinGW). Bagian yang **belum diuji di Windows
 asli**: menjalankan `curl.exe`, menjalankan installer senyap, mode aplikasi GUI tanpa terminal,
-kotak dialog galat, serta skrip Inno Setup dan file batch.
+kotak dialog galat, penutupan aplikasi lewat `dispatch()` saat pembaruan, serta skrip Inno Setup dan file batch.
 
 ## Pustaka pihak ketiga
 

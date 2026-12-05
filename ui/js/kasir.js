@@ -17,11 +17,11 @@
 
   const menit = (s) => Math.max(0, Math.floor((Date.now() - new Date(s.replace(' ', 'T'))) / 60000));
 
-  function baris(p, { berikutnya = false, redup = false, aksi = null, meta = null } = {}) {
+  function baris(p, { berikutnya = false, label = null, redup = false, aksi = null, meta = null } = {}) {
     return h('li', { class: 'row' + (berikutnya ? ' next' : '') + (redup ? ' dim' : '') },
       h('span', { class: 'chip' }, p.nomor),
       h('div', {},
-        h('div', { class: 'row-name' }, p.nama, berikutnya ? h('span', { class: 'tag' }, 'Giliran berikutnya') : null),
+        h('div', { class: 'row-name' }, p.nama, berikutnya ? h('span', { class: 'tag' }, label || 'Giliran berikutnya') : null),
         h('div', { class: 'row-items' }, ringkasItem(p.item)),
         h('div', { class: 'row-meta' },
           h('span', { class: 'row-total' }, rupiah(p.total)),
@@ -89,8 +89,14 @@
           (p, i) => baris(p, { berikutnya: i === 0 }));
 
       isi($('list-diproses'), a.diproses, 'Tidak ada pesanan yang sedang diproses.',
-          (p) => baris(p, {
-            aksi: h('button', { class: 'btn small primary', type: 'button',
+          // Urutan di sini = urutan diproses. Hanya yang pertama yang boleh diselesaikan lebih dulu.
+          (p, i) => baris(p, {
+            berikutnya: i === 0,
+            label: 'Selesai berikutnya',
+            meta: i === 0 ? null : 'Setelah #' + a.diproses[i - 1].nomor,
+            aksi: h('button', { class: 'btn small' + (i === 0 ? ' primary' : ''), type: 'button',
+                                disabled: i !== 0,
+                                title: i === 0 ? null : 'Selesaikan #' + a.diproses[i - 1].nomor + ' dulu',
                                 onclick: () => lakukan('/api/selesai/' + p.id, 'Pesanan #' + p.nomor + ' selesai.') }, 'Selesai')
           }));
 
@@ -162,7 +168,8 @@
     } else if (u.status === 'mengunduh') {
       teks.textContent = 'Mengunduh versi ' + u.versi_baru + '…';
     } else if (u.status === 'memasang') {
-      teks.textContent = 'Memasang versi ' + u.versi_baru + '. Aplikasi akan tertutup dan terbuka lagi sendiri.';
+      teks.textContent = u.pesan ||
+        ('Memasang versi ' + u.versi_baru + '. Aplikasi akan tertutup dan terbuka lagi sendiri.');
     } else if (u.status === 'gagal_pasang') {
       bar.classList.add('gagal');
       teks.textContent = 'Pembaruan gagal: ' + u.pesan;

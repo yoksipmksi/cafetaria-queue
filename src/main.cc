@@ -149,7 +149,11 @@ int main(int argc, char** argv) {
         w.navigate(urlKasir);
         {
           std::lock_guard<std::mutex> kunci(gTutupMtx);
-          gTutupJendela = [&w] { try { w.terminate(); } catch (...) {} };
+          // Di Windows terminate() hanya memanggil PostQuitMessage untuk thread pemanggil, jadi
+          // dari thread lain tidak berefek. dispatch() menjalankannya di thread jendela (aman).
+          gTutupJendela = [&w] {
+            try { w.dispatch([&w] { w.terminate(); }); } catch (...) {}
+          };
         }
         jendelaJalan = true;
         w.run();                       // berhenti saat jendela ditutup

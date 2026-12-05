@@ -1,0 +1,17 @@
+naikkan versi cmake
+
+git add .
+git commit -m ""
+git push origin main
+
+installer\build-installer.bat
+
+buat rilis di github
+
+copy /Y dist\version.json version.json
+
+ubah isi version.json
+
+git add version.json
+git commit -m "v...."
+git push origin main
