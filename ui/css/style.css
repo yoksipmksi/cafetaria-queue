@@ -195,21 +195,19 @@ dialog form { margin-top: 18px; display: flex; justify-content: flex-end; gap: 8
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
-/* Halaman pesan: kartu menu */
+/* Halaman pesan: kartu menu dalam grid beberapa kolom.
+   Jumlah kolom menyesuaikan lebar jendela (auto-fill), tidak bergantung pada media query. */
 .pesan label.field { max-width: 520px; padding: 14px 16px; background: var(--surface); border-radius: var(--r); }
 .menu-sub, .qty-badge { display: none; }
+.menu-list { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.menu-list li { flex-direction: column; align-items: stretch; justify-content: space-between; gap: 14px; min-height: 150px; padding: 14px; transition: border-color .15s, background .15s; }
+.menu-list li:hover:not(.on) { border-color: #9fc9c0; }
+.menu-nama { font-size: 1.05rem; padding-right: 44px; overflow-wrap: anywhere; }
 .menu-list li.on .menu-sub { display: block; margin-top: 2px; color: var(--pine-dark); font-weight: 700; font-size: .95rem; font-variant-numeric: tabular-nums; }
-@media (min-width: 900px) {
-  .narrow.pesan { max-width: 960px; }
-  body.admin .narrow.pesan { max-width: none; }
-  .menu-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-  .menu-list li { flex-direction: column; align-items: stretch; justify-content: space-between; gap: 16px; min-height: 156px; padding: 16px; transition: border-color .15s, background .15s; }
-  .menu-list li:hover:not(.on) { border-color: #9fc9c0; }
-  .menu-nama { font-size: 1.08rem; padding-right: 48px; }
-  .menu-list li.on .qty-badge { display: inline-flex; position: absolute; top: 12px; right: 12px; min-width: 38px; height: 30px; padding: 0 10px; align-items: center; justify-content: center; border-radius: 999px; background: var(--pine); color: #fff; font-weight: 800; font-size: .95rem; }
-  .add { width: 100%; }
-  .stepper { justify-content: space-between; }
-  .stepper output { flex: 1; font-size: 1.3rem; }
-  .cart-inner, body.admin .cart-inner { max-width: 960px; }
-  body.admin .cart-inner { max-width: none; padding-inline: 4px; }
-}
+.menu-list li.on .qty-badge { display: inline-flex; position: absolute; top: 10px; right: 10px; min-width: 38px; height: 30px; padding: 0 10px; align-items: center; justify-content: center; border-radius: 999px; background: var(--pine); color: #fff; font-weight: 800; font-size: .95rem; }
+.add { width: 100%; }
+.stepper { justify-content: space-between; }
+.stepper output { flex: 1; font-size: 1.3rem; }
+@media (min-width: 700px) { .narrow.pesan { max-width: 960px; } .cart-inner { max-width: 960px; } }
+body.admin .narrow.pesan { max-width: none; }
+body.admin .cart-inner { max-width: none; padding-inline: 4px; }
