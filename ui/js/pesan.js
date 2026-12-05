@@ -41,12 +41,17 @@
       const n = jumlah.get(m.id) || 0;
       total += n * m.harga;
       porsi += n;
-      document.getElementById('qty-' + m.id).value = n;
+      const out = document.getElementById('qty-' + m.id);
+      out.value = n;
+      out.closest('li').classList.toggle('on', n > 0);
+      document.getElementById('baru-' + m.id).disabled = !tokoBuka;
       document.getElementById('kurang-' + m.id).disabled = n === 0;
       document.getElementById('tambah-' + m.id).disabled = !tokoBuka || n >= 20;
     }
     $('total').textContent = rupiah(total);
-    $('ringkas').textContent = porsi ? porsi + ' porsi dipilih' : 'Belum ada menu dipilih';
+    const butuhNama = $('nama').value.trim() === '';
+    $('ringkas').textContent = !tokoBuka ? 'Toko sedang tutup' : !porsi ? 'Pilih menu dulu'
+      : butuhNama ? porsi + ' porsi · isi nama Anda' : porsi + ' porsi dipilih';
     $('kirim').disabled = !tokoBuka || porsi === 0 || $('nama').value.trim() === '';
   }
 
@@ -62,6 +67,7 @@
         h('div', {},
           h('div', { class: 'menu-nama' }, m.nama),
           h('div', { class: 'menu-harga' }, rupiah(m.harga))),
+        h('button', { type: 'button', id: 'baru-' + m.id, class: 'add', onclick: () => ubah(m.id, 1) }, 'Tambah'),
         h('div', { class: 'stepper' },
           h('button', { type: 'button', id: 'kurang-' + m.id, 'aria-label': 'Kurangi ' + m.nama,
                         onclick: () => ubah(m.id, -1) }, '\u2212'),
@@ -91,7 +97,11 @@
     }
   }
 
-  $('nama').addEventListener('input', perbarui);
+  try { $('nama').value = localStorage.getItem('cafetaria.nama') || ''; } catch (_) {}
+  $('nama').addEventListener('input', () => {
+    try { localStorage.setItem('cafetaria.nama', $('nama').value.trim()); } catch (_) {}
+    perbarui();
+  });
   $('kirim').addEventListener('click', kirim);
 
   Promise.all([api('/api/toko'), api('/api/menu')])

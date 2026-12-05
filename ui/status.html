@@ -6,9 +6,10 @@
   <title>Status pesanan</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body data-shell="customer">
   <header class="topbar">
     <h1>Status pesanan</h1>
+    <a class="kembali" href="pesan.html">Kembali ke menu</a>
   </header>
 
   <main class="narrow center">
@@ -17,6 +18,9 @@
       <div class="ticket-number" id="nomor">–</div>
     </div>
 
+    <ol class="track" id="track" aria-hidden="true">
+      <li>Diterima</li><li>Disiapkan</li><li>Siap diambil</li>
+    </ol>
     <span class="badge menunggu" id="badge" hidden></span>
     <p class="lead" id="keterangan">Memuat pesanan…</p>
     <p class="galat" id="galat" role="status" hidden></p>
@@ -31,6 +35,7 @@
   </main>
 
   <script src="js/common.js"></script>
+  <script src="js/shell.js"></script>
   <script src="js/status.js"></script>
 </body>
 </html>

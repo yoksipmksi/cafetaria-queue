@@ -6,11 +6,7 @@
   <title>Kelola menu</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
-  <header class="topbar">
-    <h1>Kelola menu</h1>
-    <a class="kembali" href="kasir.html">Kembali ke kasir</a>
-  </header>
+<body data-shell="admin" data-page="menu">
 
   <main class="wide">
     <p class="galat" id="galat" role="alert" hidden></p>
@@ -50,6 +46,7 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="js/common.js"></script>
+  <script src="js/shell.js"></script>
   <script src="js/menu.js"></script>
 </body>
 </html>

@@ -6,16 +6,7 @@
   <title>Kasir kafetaria</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="kasir-page">
-  <header class="topbar">
-    <h1>Kasir kafetaria <span class="versi" id="versi"></span></h1>
-    <div class="top-actions">
-      <button class="btn" id="btn-cek-update" type="button" hidden>Cek pembaruan</button>
-      <a class="btn" href="menu.html">Kelola menu</a>
-      <a class="btn" href="pesan.html?kasir=1">Tambah pesanan</a>
-      <button class="btn" id="btn-alamat" type="button">Alamat untuk pelanggan</button>
-    </div>
-  </header>
+<body data-shell="admin" data-page="antrean">
   <p class="banner" id="offline" role="status" hidden>Koneksi ke aplikasi terputus. Mencoba lagi…</p>
   <div class="toko-bar" id="toko-bar" role="status">
     <span id="toko-teks">Memuat…</span>
@@ -26,8 +17,15 @@
     <button class="btn small primary" id="btn-pasang" type="button" hidden>Perbarui sekarang</button>
   </div>
 
+  <section class="stats" aria-label="Ringkasan antrean">
+    <div class="stat menunggu"><small>Menunggu</small><strong id="st-menunggu">0</strong></div>
+    <div class="stat diproses"><small>Sedang diproses</small><strong id="st-diproses">0</strong></div>
+    <div class="stat selesai"><small>Selesai terakhir</small><strong id="st-selesai">0</strong></div>
+    <div class="stat"><small>Tunggu terlama</small><strong id="st-tunggu">–</strong></div>
+  </section>
+
   <main class="board">
-    <section class="col" aria-labelledby="h-menunggu">
+    <section class="col menunggu" aria-labelledby="h-menunggu">
       <div class="col-head">
         <h2 id="h-menunggu">Menunggu <span class="count" id="n-menunggu">0</span></h2>
         <button class="btn primary" id="btn-proses" type="button" disabled>Proses berikutnya</button>
@@ -35,7 +33,7 @@
       <ol class="rows" id="list-menunggu"></ol>
     </section>
 
-    <section class="col" aria-labelledby="h-diproses">
+    <section class="col diproses" aria-labelledby="h-diproses">
       <div class="col-head">
         <h2 id="h-diproses">Sedang diproses <span class="count" id="n-diproses">0</span></h2>
       </div>
@@ -80,6 +78,7 @@
 
   <script src="js/vendor/qrcode.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/shell.js"></script>
   <script src="js/kasir.js"></script>
 </body>
 </html>

@@ -15,6 +15,8 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
   }
 
+  const menit = (s) => Math.max(0, Math.floor((Date.now() - new Date(s.replace(' ', 'T'))) / 60000));
+
   function baris(p, { berikutnya = false, redup = false, aksi = null, meta = null } = {}) {
     return h('li', { class: 'row' + (berikutnya ? ' next' : '') + (redup ? ' dim' : '') },
       h('span', { class: 'chip' }, p.nomor),
@@ -23,7 +25,8 @@
         h('div', { class: 'row-items' }, ringkasItem(p.item)),
         h('div', { class: 'row-meta' },
           h('span', { class: 'row-total' }, rupiah(p.total)),
-          h('span', { class: 'row-time' }, meta || 'Masuk ' + waktuJam(p.waktu_masuk)))),
+          h('span', { class: 'row-time' }, meta || 'Masuk ' + waktuJam(p.waktu_masuk)),
+          meta ? null : h('span', { class: menit(p.waktu_masuk) >= 10 ? 'late' : '' }, menit(p.waktu_masuk) < 1 ? 'baru' : menit(p.waktu_masuk) + ' mnt'))),
       aksi);
   }
 
@@ -35,9 +38,10 @@
     ul.replaceChildren(...daftar.map(buat));
   }
 
-  async function lakukan(path) {
+  async function lakukan(path, ok) {
     try {
       await api(path, { method: 'POST' });
+      if (ok) toast(ok);
     } catch (e) {
       toast(e.message);
     }
@@ -66,7 +70,7 @@
     try {
       const [a, r, t] = await Promise.all([api('/api/antrean'), api('/api/riwayat'), api('/api/toko')]);
       $('offline').hidden = true;
-      const kunci = JSON.stringify([a, r, t]);
+      const kunci = JSON.stringify([a, r, t, Math.floor(Date.now() / 60000)]);
       if (kunci === terakhir) return;
       terakhir = kunci;
 
@@ -75,6 +79,11 @@
       $('n-menunggu').textContent = a.menunggu.length;
       $('n-diproses').textContent = a.diproses.length;
       $('btn-proses').disabled = a.menunggu.length === 0;
+      $('btn-proses').textContent = a.menunggu.length ? 'Proses #' + a.menunggu[0].nomor : 'Proses berikutnya';
+      $('st-menunggu').textContent = a.menunggu.length;
+      $('st-diproses').textContent = a.diproses.length;
+      $('st-selesai').textContent = r.length;
+      $('st-tunggu').textContent = a.menunggu.length ? Math.max(...a.menunggu.map((x) => menit(x.waktu_masuk))) + ' mnt' : '–';
 
       isi($('list-menunggu'), a.menunggu, 'Belum ada pesanan yang menunggu.',
           (p, i) => baris(p, { berikutnya: i === 0 }));
@@ -82,7 +91,7 @@
       isi($('list-diproses'), a.diproses, 'Tidak ada pesanan yang sedang diproses.',
           (p) => baris(p, {
             aksi: h('button', { class: 'btn small primary', type: 'button',
-                                onclick: () => lakukan('/api/selesai/' + p.id) }, 'Selesai')
+                                onclick: () => lakukan('/api/selesai/' + p.id, 'Pesanan #' + p.nomor + ' selesai.') }, 'Selesai')
           }));
 
       isi($('list-riwayat'), r, 'Belum ada pesanan yang selesai.',

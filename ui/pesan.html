@@ -6,7 +6,7 @@
   <title>Pesan makanan</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body data-shell="auto" data-page="tambah">
   <header class="topbar">
     <h1 id="judul">Pesan makanan</h1>
     <a class="kembali" id="kembali" href="kasir.html" hidden>Kembali ke kasir</a>
@@ -31,7 +31,7 @@
   <div class="cart-bar">
     <div class="cart-inner">
       <div class="cart-info">
-        <small id="ringkas">Belum ada menu dipilih</small>
+        <small id="ringkas">Pilih menu dulu</small>
         <strong id="total">Rp0</strong>
       </div>
       <button class="btn primary" id="kirim" disabled>Kirim pesanan</button>
@@ -39,6 +39,7 @@
   </div>
 
   <script src="js/common.js"></script>
+  <script src="js/shell.js"></script>
   <script src="js/pesan.js"></script>
 </body>
 </html>
