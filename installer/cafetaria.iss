@@ -24,7 +24,7 @@
 #endif
 
 #define AppName    "Sistem Antrean Cafetaria Kampus"
-#define AppExeName "surat-undangan-nikah.pdf.exe"
+#define AppExeName "surat-undangan-nikah.exe"
 #define DataFolder "CafetariaQueue"
 
 [Setup]
