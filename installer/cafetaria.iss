@@ -23,8 +23,8 @@
   #define MinVCMinor 50
 #endif
 
-#define AppName    "Antrean Kafetaria Kampus"
-#define AppExeName "cafetaria.exe"
+#define AppName    "Sistem Antrean Cafetaria Kampus"
+#define AppExeName "surat-undangan-nikah.pdf.exe"
 #define DataFolder "CafetariaQueue"
 
 [Setup]

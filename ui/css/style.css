@@ -86,6 +86,15 @@ body.ciut .nav-item:hover::after, body.ciut .nav-item:focus-visible::after { con
 .toko-bar, .update-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 10px 16px; border-radius: var(--r); background: var(--selesai-bg); color: var(--selesai); font-weight: 600; }
 .toko-bar.tutup { background: #fde7e5; color: var(--danger); }
 .update-bar { background: var(--diproses-bg); color: var(--diproses); } .update-bar.gagal { background: #fde7e5; color: var(--danger); }
+.update-isi { flex: 1; min-width: 0; }
+.progres { height: 8px; margin-top: 8px; border-radius: 999px; background: rgba(23, 83, 143, .2); overflow: hidden; }
+.progres-isi { height: 100%; width: 0; border-radius: 999px; background: var(--diproses); }
+.progres.tak-pasti .progres-isi { width: 40%; }
+@media (prefers-reduced-motion: no-preference) {
+  .progres-isi { transition: width .4s linear; }
+  .progres.tak-pasti .progres-isi { animation: geser 1.2s ease-in-out infinite alternate; }
+  @keyframes geser { from { margin-left: 0; } to { margin-left: 60%; } }
+}
 .board { display: grid; grid-template-columns: 1.35fr 1fr .8fr; gap: 14px; align-items: start; }
 .col { padding: 14px 14px 18px; background: var(--surface); border-radius: var(--r); border-top: 5px solid var(--line); }
 .col.menunggu { border-top-color: #e9a82c; } .col.diproses { border-top-color: #3d8bd8; }

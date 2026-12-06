@@ -108,7 +108,9 @@ static std::wstring kutip(const std::wstring& a) {
 }
 
 // Mengembalikan kode keluar proses, atau -1 jika gagal dijalankan.
-static int jalankanProses(const std::vector<std::string>& argv) {
+// tiapJeda (opsional) dipanggil sekitar 4 kali per detik selama proses berjalan.
+static int jalankanProses(const std::vector<std::string>& argv,
+                          const std::function<void()>& tiapJeda = nullptr) {
   std::wstring cmd;
   for (const auto& a : argv) {
     if (!cmd.empty()) cmd += L' ';
@@ -120,9 +122,12 @@ static int jalankanProses(const std::vector<std::string>& argv) {
   if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
                       nullptr, nullptr, &si, &pi))
     return -1;
-  WaitForSingleObject(pi.hProcess, INFINITE);
-  DWORD kode = 0;
-  GetExitCodeProcess(pi.hProcess, &kode);
+  DWORD tunggu;
+  while ((tunggu = WaitForSingleObject(pi.hProcess, 250)) == WAIT_TIMEOUT) {
+    if (tiapJeda) tiapJeda();
+  }
+  DWORD kode = static_cast<DWORD>(-1);
+  if (tunggu == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &kode);
   CloseHandle(pi.hThread);
   CloseHandle(pi.hProcess);
   return static_cast<int>(kode);
@@ -163,7 +168,8 @@ static std::string cariCurl(std::string& galat) {
 
 #else  // POSIX
 
-static int jalankanProses(const std::vector<std::string>& argv) {
+static int jalankanProses(const std::vector<std::string>& argv,
+                          const std::function<void()>& tiapJeda = nullptr) {
   std::vector<char*> a;
   for (const auto& s : argv) a.push_back(const_cast<char*>(s.c_str()));
   a.push_back(nullptr);
@@ -176,7 +182,13 @@ static int jalankanProses(const std::vector<std::string>& argv) {
     _exit(127);
   }
   int st = 0;
-  if (waitpid(pid, &st, 0) < 0) return -1;
+  while (true) {
+    const pid_t r = waitpid(pid, &st, WNOHANG);
+    if (r == pid) break;
+    if (r < 0) return -1;
+    if (tiapJeda) tiapJeda();
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+  }
   return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 
@@ -204,6 +216,7 @@ struct Updater::Inti {
   Perintah perintah = Perintah::Tidak;
   StatusUpdate st;
   std::string urlInstaller, sha256;
+  long long ukuranInstaller = 0;          // dari version.json (opsional); 0 = tidak diketahui
 
   void setStatus(const std::string& status, const std::string& pesan = "") {
     {
@@ -218,8 +231,9 @@ struct Updater::Inti {
   void loop(int tundaDetik);
   void periksa();
   void pasangSekarang();
+  // lapor (opsional): dipanggil berkala dengan ukuran berkas sementara yang sudah terunduh.
   bool unduh(const std::string& url, const fs::path& tujuan, long maksByte, int timeoutDetik,
-             std::string& galat);
+             std::string& galat, const std::function<void(uintmax_t)>& lapor = nullptr);
 };
 
 static std::string pesanCurl(int kode) {
@@ -236,7 +250,8 @@ static std::string pesanCurl(int kode) {
 }
 
 bool Updater::Inti::unduh(const std::string& url, const fs::path& tujuan, long maksByte,
-                          int timeoutDetik, std::string& galat) {
+                          int timeoutDetik, std::string& galat,
+                          const std::function<void(uintmax_t)>& lapor) {
   if (!urlUnduhanAman(url)) { galat = "Alamat unduhan tidak aman atau tidak valid."; return false; }
   const std::string curl = cariCurl(galat);
   if (curl.empty()) return false;
@@ -264,7 +279,15 @@ bool Updater::Inti::unduh(const std::string& url, const fs::path& tujuan, long m
       "-o", sementara.u8string(),
       "--url", url};
 
-  const int kode = jalankanProses(a);
+  // Kemajuan = ukuran berkas sementara yang sedang ditulis curl.
+  const std::function<void()> tiapJeda = [&] {
+    if (!lapor) return;
+    std::error_code e;
+    const auto n = fs::file_size(sementara, e);
+    if (!e) lapor(n);
+  };
+
+  const int kode = jalankanProses(a, tiapJeda);
   if (kode != 0) {
     fs::remove(sementara, ec);
     galat = pesanCurl(kode);
@@ -279,6 +302,7 @@ bool Updater::Inti::unduh(const std::string& url, const fs::path& tujuan, long m
   fs::remove(tujuan, ec);
   fs::rename(sementara, tujuan, ec);
   if (ec) { galat = "Gagal menyimpan berkas unduhan."; return false; }
+  if (lapor) lapor(ukuran);
   return true;
 }
 
@@ -312,9 +336,20 @@ void Updater::Inti::periksa() {
   if (j.contains("catatan") && j["catatan"].is_string()) catatan = j["catatan"].get<std::string>();
   if (catatan.size() > 300) catatan.resize(300);
 
+  // "ukuran" (byte) opsional: dipakai untuk menghitung persen unduhan dan memeriksa ukuran akhir.
+  long long ukuranBerkas = 0;
+  bool ukuranValid = true;
+  if (j.contains("ukuran")) {
+    ukuranValid = j["ukuran"].is_number_integer();
+    if (ukuranValid) {
+      ukuranBerkas = j["ukuran"].get<long long>();
+      ukuranValid = ukuranBerkas > 0 && ukuranBerkas <= 300LL * 1024 * 1024;
+    }
+  }
+
   const bool shaValid = sha.size() == 64 &&
       std::all_of(sha.begin(), sha.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
-  if (!uraiVersi(versi) || !urlUnduhanAman(url) || !shaValid) {
+  if (!uraiVersi(versi) || !urlUnduhanAman(url) || !shaValid || !ukuranValid) {
     setStatus("gagal_periksa", "Data pembaruan di version.json tidak valid atau tidak aman.");
     return;
   }
@@ -333,15 +368,24 @@ void Updater::Inti::periksa() {
   st.catatan = catatan;
   urlInstaller = url;
   sha256 = sha;
+  ukuranInstaller = ukuranBerkas;
+  st.totalByte = ukuranBerkas;
+  st.unduhByte = 0;
+  st.persen = -1;
 }
 
 void Updater::Inti::pasangSekarang() {
   std::string url, sha, versi;
+  long long total = 0;
   {
     std::lock_guard<std::mutex> kunci(m);
     url = urlInstaller;
     sha = sha256;
     versi = st.versiBaru;
+    total = ukuranInstaller;
+    st.unduhByte = 0;
+    st.totalByte = total;
+    st.persen = total > 0 ? 0 : -1;
   }
   std::error_code ec;
   fs::create_directories(konfig.folderUnduh, ec);
@@ -354,11 +398,36 @@ void Updater::Inti::pasangSekarang() {
 
   const fs::path tujuan = konfig.folderUnduh / ("CafetariaQueue-Setup-" + versi + ".exe");
   std::string galat;
-  if (!unduh(url, tujuan, 300L * 1024 * 1024, 900, galat)) {
+  // Selama unduhan berjalan, tahan di 99% sampai berkasnya benar-benar selesai.
+  const auto lapor = [this](uintmax_t n) {
+    std::lock_guard<std::mutex> kunci(m);
+    st.unduhByte = static_cast<long long>(n);
+    st.persen = st.totalByte > 0
+                    ? static_cast<int>(std::min<long long>(99, st.unduhByte * 100 / st.totalByte))
+                    : -1;
+  };
+  if (!unduh(url, tujuan, 300L * 1024 * 1024, 900, galat, lapor)) {
     setStatus("gagal_pasang", galat);
     return;
   }
 
+  // Ukuran akhir harus sama dengan yang diumumkan (jika ada), sebelum menghitung SHA-256.
+  std::error_code ecUkuran;
+  const auto ukuranAkhir = fs::file_size(tujuan, ecUkuran);
+  if (total > 0 && (ecUkuran || static_cast<long long>(ukuranAkhir) != total)) {
+    fs::remove(tujuan, ec);
+    setStatus("gagal_pasang",
+              "Ukuran berkas unduhan (" + std::to_string(ecUkuran ? 0 : static_cast<long long>(ukuranAkhir)) +
+              " byte) tidak sama dengan yang tertulis di version.json (" + std::to_string(total) + " byte).");
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> kunci(m);
+    st.unduhByte = static_cast<long long>(ukuranAkhir);
+    st.persen = total > 0 ? 100 : -1;
+  }
+
+  setStatus("memverifikasi");
   if (sha256Berkas(tujuan) != sha) {
     fs::remove(tujuan, ec);
     setStatus("gagal_pasang", "Berkas unduhan tidak cocok dengan checksum SHA-256. Pembaruan dibatalkan.");
@@ -445,7 +514,7 @@ void Updater::periksaSekarang() {
   std::lock_guard<std::mutex> kunci(p_->m);
   if (!p_->st.aktif) return;
   const auto& s = p_->st.status;
-  if (s == "memeriksa" || s == "mengunduh" || s == "memasang") return;   // sedang sibuk
+  if (s == "memeriksa" || s == "mengunduh" || s == "memverifikasi" || s == "memasang") return;   // sedang sibuk
   p_->perintah = Inti::Perintah::Periksa;
   p_->st.status = "memeriksa";
   p_->st.pesan.clear();

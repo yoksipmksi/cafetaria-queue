@@ -48,10 +48,16 @@ for /f "skip=1 delims=" %%h in ('certutil -hashfile "dist\CafetariaQueue-Setup.e
 set "SHA=%SHA: =%"
 if not defined SHA goto gagal_hash
 
+rem Ukuran installer (byte): dipakai aplikasi untuk menampilkan persen unduhan.
+set "UKURAN="
+for %%F in ("dist\CafetariaQueue-Setup.exe") do set "UKURAN=%%~zF"
+if not defined UKURAN goto gagal_ukuran
+
 >  "dist\version.json" echo {
 >> "dist\version.json" echo   "version": "%APPVER%",
 >> "dist\version.json" echo   "url": "%CQ_DOWNLOAD_URL%",
 >> "dist\version.json" echo   "sha256": "%SHA%",
+>> "dist\version.json" echo   "ukuran": %UKURAN%,
 >> "dist\version.json" echo   "catatan": "Tulis ringkasan perubahan di sini"
 >> "dist\version.json" echo }
 
@@ -93,4 +99,9 @@ exit /b 1
 :gagal_hash
 echo.
 echo Gagal menghitung SHA-256 installer dengan certutil.
+exit /b 1
+
+:gagal_ukuran
+echo.
+echo Gagal membaca ukuran dist\CafetariaQueue-Setup.exe.
 exit /b 1

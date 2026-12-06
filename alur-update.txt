@@ -15,3 +15,7 @@ ubah isi version.json
 git add version.json
 git commit -m "v...."
 git push origin main
+
+======================
+mengecek update di lokal : cmake --build build --config Release
+membuild hanya saat pertama kali : cmake -S . -B build -G "Visual Studio 18 2026"

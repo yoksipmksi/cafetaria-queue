@@ -149,6 +149,9 @@
 
   // ---------- Pembaruan aplikasi ----------
   let infoUpdate = null;
+  let timerUpdate = null;
+
+  const mb = (n) => (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
 
   function gambarUpdate(u) {
     infoUpdate = u;
@@ -158,15 +161,36 @@
     const bar = $('update-bar');
     const teks = $('update-teks');
     const tombol = $('btn-pasang');
+    const prog = $('update-progres');
+    const progIsi = $('update-progres-isi');
     bar.classList.remove('gagal');
     tombol.hidden = true;
+    prog.hidden = true;
+    prog.classList.remove('tak-pasti');
 
     if (u.status === 'tersedia') {
       teks.textContent = 'Versi ' + u.versi_baru + ' tersedia' + (u.catatan ? ': ' + u.catatan : '.');
       tombol.textContent = 'Perbarui sekarang';
       tombol.hidden = !u.bisa_pasang;
     } else if (u.status === 'mengunduh') {
-      teks.textContent = 'Mengunduh versi ' + u.versi_baru + '…';
+      let ket = 'Mengunduh versi ' + u.versi_baru + '… ';
+      if (u.persen >= 0) {
+        ket += u.persen + '% (' + mb(u.unduh_byte) + ' dari ' + mb(u.total_byte) + ')';
+        progIsi.style.width = u.persen + '%';
+        prog.setAttribute('aria-valuenow', String(u.persen));
+      } else {                                   // ukuran total tidak diketahui
+        ket += mb(u.unduh_byte);
+        progIsi.style.width = '';
+        prog.classList.add('tak-pasti');
+        prog.removeAttribute('aria-valuenow');
+      }
+      teks.textContent = ket;
+      prog.hidden = false;
+    } else if (u.status === 'memverifikasi') {
+      teks.textContent = 'Memeriksa keutuhan berkas unduhan…';
+      progIsi.style.width = '100%';
+      prog.setAttribute('aria-valuenow', '100');
+      prog.hidden = false;
     } else if (u.status === 'memasang') {
       teks.textContent = u.pesan ||
         ('Memasang versi ' + u.versi_baru + '. Aplikasi akan tertutup dan terbuka lagi sendiri.');
@@ -183,7 +207,21 @@
   }
 
   async function muatUpdate() {
-    try { gambarUpdate(await api('/api/update')); } catch (_) { /* diam: jangan ganggu kasir */ }
+    try {
+      const u = await api('/api/update');
+      gambarUpdate(u);
+      return u;
+    } catch (_) {
+      return null;                               // diam: jangan ganggu kasir
+    }
+  }
+
+  // Periksa status lebih sering saat unduhan berjalan agar persennya terasa mengalir.
+  async function jadwalUpdate() {
+    clearTimeout(timerUpdate);
+    const u = await muatUpdate();
+    const cepat = u && (u.status === 'mengunduh' || u.status === 'memverifikasi');
+    timerUpdate = setTimeout(jadwalUpdate, cepat ? 600 : 3000);
   }
 
   $('btn-cek-update').addEventListener('click', async () => {
@@ -216,7 +254,7 @@
     if ($('dlg-update').returnValue !== 'ya') return;
     try {
       await api('/api/update/pasang', { method: 'POST' });
-      await muatUpdate();
+      await jadwalUpdate();
     } catch (e) {
       toast(e.message);
     }
@@ -224,6 +262,5 @@
 
   muat();
   setInterval(muat, JEDA_MS);
-  muatUpdate();
-  setInterval(muatUpdate, 3000);
+  jadwalUpdate();
 })();

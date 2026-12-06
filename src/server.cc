@@ -52,7 +52,10 @@ json keJson(const StatusUpdate& u) {
           {"versi_baru", u.versiBaru},
           {"catatan", u.catatan},
           {"pesan", u.pesan},
-          {"bisa_pasang", u.bisaPasang}};
+          {"bisa_pasang", u.bisaPasang},
+          {"unduh_byte", u.unduhByte},
+          {"total_byte", u.totalByte},
+          {"persen", u.persen}};
 }
 
 void kirim(httplib::Response& res, int kode, const json& isi) {

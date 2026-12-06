@@ -13,7 +13,13 @@
     <button class="btn small" id="btn-toko" type="button" hidden>Tutup toko</button>
   </div>
   <div class="update-bar" id="update-bar" role="status" hidden>
-    <span id="update-teks"></span>
+    <div class="update-isi">
+      <span id="update-teks"></span>
+      <div class="progres" id="update-progres" role="progressbar" aria-label="Kemajuan unduhan"
+           aria-valuemin="0" aria-valuemax="100" hidden>
+        <div class="progres-isi" id="update-progres-isi"></div>
+      </div>
+    </div>
     <button class="btn small primary" id="btn-pasang" type="button" hidden>Perbarui sekarang</button>
   </div>
 

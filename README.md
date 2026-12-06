@@ -216,6 +216,9 @@ version.json di server --> bandingkan versi --> banner "Versi X tersedia" di hal
    --> jalankan installer senyap --> aplikasi menutup diri --> installer membuka aplikasi lagi
 ```
 
+Saat mengunduh, banner menampilkan persen dan bilah kemajuan (misalnya "60% (2,4 MB dari 4,0 MB)"). Aplikasi
+memantau ukuran berkas sementara yang ditulis `curl`, lalu membandingkannya dengan `ukuran` di `version.json`.
+
 Pemasangan **tidak** terjadi otomatis tanpa persetujuan, supaya layanan tidak terputus di tengah
 antrean. Data aman karena database ada di folder terpisah, dan antrean dipulihkan saat aplikasi
 dibuka lagi (sekitar setengah menit tanpa layanan).
@@ -227,12 +230,15 @@ dibuka lagi (sekitar setengah menit tanpa layanan).
   "version": "1.1.0",
   "url": "https://github.com/USER/REPO/releases/download/v1.1.0/CafetariaQueue-Setup.exe",
   "sha256": "64 karakter heksadesimal dari installer",
+  "ukuran": 12345678,
   "catatan": "Ringkasan perubahan (opsional)"
 }
 ```
 
-`url` wajib HTTPS. `catatan` boleh dihilangkan. File ini dibuat otomatis oleh
-`installer\build-installer.bat` di folder `dist\`. `url` otomatis mengikuti nomor versi
+`url` wajib HTTPS. `ukuran` (jumlah byte installer, opsional) dipakai untuk menampilkan **persen unduhan** dan
+memeriksa ukuran akhir berkas; tanpa kolom ini aplikasi hanya menampilkan jumlah MB yang sudah terunduh.
+`catatan` boleh dihilangkan. File ini dibuat otomatis oleh
+`installer\build-installer.bat` di folder `dist\` (termasuk `sha256` dan `ukuran`). `url` otomatis mengikuti nomor versi
 (`.../releases/download/v<versi>/CafetariaQueue-Setup.exe`); tinggal isi `catatan`.
 
 ### Pengaturan sekali di awal (contoh memakai GitHub)
@@ -336,7 +342,7 @@ Semua respons berupa JSON. Endpoint bertanda *kasir* hanya diterima dari `127.0.
 | `DELETE /api/menu/<id>` | kasir | hapus menu (riwayat pesanan tidak berubah) |
 | `POST /api/menu/contoh` | kasir | isi menu contoh, hanya jika menu masih kosong |
 | `GET /api/info` | kasir | alamat LAN untuk QR |
-| `GET /api/update` | kasir | status pembaruan (`idle`, `memeriksa`, `tidak_ada`, `tersedia`, `mengunduh`, `memasang`, `gagal_periksa`, `gagal_pasang`) |
+| `GET /api/update` | kasir | status pembaruan (`idle`, `memeriksa`, `tidak_ada`, `tersedia`, `mengunduh`, `memverifikasi`, `memasang`, `gagal_periksa`, `gagal_pasang`) beserta `persen`, `unduh_byte`, `total_byte` |
 | `POST /api/update/cek` | kasir | periksa versi baru sekarang |
 | `POST /api/update/pasang` | kasir | unduh dan pasang versi yang tersedia |
 
@@ -389,7 +395,7 @@ alur lengkap di browser (pesan dari layar HP, proses di kasir), pemulihan data, 
 rusak, checksum salah, server mati, dan URL tidak aman), dan penutupan jendela dari thread lain.
 Seluruh kode juga berhasil dikompilasi untuk Windows (MinGW). Bagian yang **belum diuji di Windows
 asli**: menjalankan `curl.exe`, menjalankan installer senyap, mode aplikasi GUI tanpa terminal,
-kotak dialog galat, penutupan aplikasi lewat `dispatch()` saat pembaruan, serta skrip Inno Setup dan file batch.
+kotak dialog galat, persen unduhan (dengan server lambat), penutupan aplikasi lewat `dispatch()` saat pembaruan, serta skrip Inno Setup dan file batch.
 
 ## Pustaka pihak ketiga
 

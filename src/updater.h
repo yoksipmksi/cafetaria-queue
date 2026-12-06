@@ -21,13 +21,18 @@ struct KonfigUpdate {
 struct StatusUpdate {
   bool aktif = false;                      // URL sudah dikonfigurasi
   std::string versiSekarang;
-  // idle | memeriksa | tidak_ada | tersedia | mengunduh | memasang
+  // idle | memeriksa | tidak_ada | tersedia | mengunduh | memverifikasi | memasang
   // | gagal_periksa | gagal_pasang
   std::string status = "idle";
   std::string versiBaru;
   std::string catatan;
   std::string pesan;                       // penjelasan galat
   bool bisaPasang = false;                 // pemasangan otomatis didukung (Windows)
+  // Kemajuan unduhan installer. persen = -1 jika ukuran total tidak diketahui
+  // (version.json tanpa kolom "ukuran"); unduhByte tetap terisi.
+  long long unduhByte = 0;
+  long long totalByte = 0;
+  int persen = -1;
 };
 
 class Updater {
